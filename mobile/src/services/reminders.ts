@@ -8,6 +8,9 @@ import { getUserPreferences } from '@/services/api/users';
 import { planActivityReminders, REMINDER_DAYS_AHEAD } from '@/services/reminder-plan';
 
 const CHANNEL_ID = 'reminders';
+const SUMMARY_ID = 'weekly-summary';
+/** Android puede entregar un aviso con retraso: durante este margen no se cancela. */
+const DELIVERY_GRACE_MS = 60 * 60 * 1000;
 
 export type ReminderStatus =
   | { state: 'scheduled'; activityReminders: number; weeklySummary: boolean }
@@ -73,12 +76,32 @@ export function syncReminders(token: string): Promise<ReminderStatus> {
         startDate: toDay(today),
         endDate: toDay(lastDay),
       });
-      reminders = planActivityReminders(preferences, calendar.activities);
+      const earliest = new Date(Date.now() - DELIVERY_GRACE_MS);
+      reminders = planActivityReminders(preferences, calendar.activities, earliest);
     }
 
-    await Notifications.cancelAllScheduledNotificationsAsync();
+    const now = Date.now();
+    const upcoming = reminders.filter((reminder) => reminder.date.getTime() > now);
+    // Avisos cuya hora ya pasó: si siguen pendientes en el celular, aún no se entregaron.
+    const delayed = new Map(
+      reminders
+        .filter((reminder) => reminder.date.getTime() <= now)
+        .map((reminder) => [reminder.identifier, reminder.date.toISOString()]),
+    );
 
-    for (const { identifier, date, title, body, activity } of reminders) {
+    // Se cancela solo lo que sobra, para no perder un aviso atrasado.
+    const pending = await Notifications.getAllScheduledNotificationsAsync();
+    const upcomingIds = new Set(upcoming.map((reminder) => reminder.identifier));
+    for (const { identifier, content } of pending) {
+      const isUpcoming = upcomingIds.has(identifier);
+      const isDelayed = delayed.has(identifier) && content.data?.fireAt === delayed.get(identifier);
+      const isSummary = identifier === SUMMARY_ID && wantsSummary;
+      if (!isUpcoming && !isDelayed && !isSummary) {
+        await Notifications.cancelScheduledNotificationAsync(identifier);
+      }
+    }
+
+    for (const { identifier, date, title, body, activity } of upcoming) {
       await Notifications.scheduleNotificationAsync({
         identifier,
         content: {
@@ -86,6 +109,7 @@ export function syncReminders(token: string): Promise<ReminderStatus> {
           body,
           data: {
             screen: 'activity',
+            fireAt: date.toISOString(),
             activityId: String(activity.activity_id),
             stageId: activity.stage_id ? String(activity.stage_id) : '',
             goalId: String(activity.goal_id),
@@ -102,9 +126,10 @@ export function syncReminders(token: string): Promise<ReminderStatus> {
       });
     }
 
-    if (wantsSummary) {
+    // Si ya está programado se deja como está: reprogramarlo podría saltar la entrega de hoy.
+    if (wantsSummary && !pending.some((request) => request.identifier === SUMMARY_ID)) {
       await Notifications.scheduleNotificationAsync({
-        identifier: 'weekly-summary',
+        identifier: SUMMARY_ID,
         content: {
           title: 'Tu resumen semanal está listo',
           body: 'Revisa lo que avanzaste esta semana y lo que viene.',
@@ -121,7 +146,7 @@ export function syncReminders(token: string): Promise<ReminderStatus> {
       });
     }
 
-    return { state: 'scheduled', activityReminders: reminders.length, weeklySummary: wantsSummary };
+    return { state: 'scheduled', activityReminders: upcoming.length, weeklySummary: wantsSummary };
   });
 }
 
