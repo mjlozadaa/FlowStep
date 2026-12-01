@@ -349,7 +349,7 @@ export default function LearningScreen() {
             {/* Sección RECURSOS RECOMENDADOS */}
             <View style={styles.sectionHeaderRow}>
               <Text style={styles.sectionMainTitle}>Recursos recomendados</Text>
-              <Text style={styles.sectionSubHint}>Según tus dificultades</Text>
+              <Text style={styles.sectionSubHint}>Según tu objetivo</Text>
             </View>
 
             <View style={styles.resourcesList}>

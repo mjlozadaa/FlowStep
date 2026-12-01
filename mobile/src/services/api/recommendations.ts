@@ -24,29 +24,21 @@ export interface RecommendationDiagnostic {
 
 export interface ReplanAlternativeItem {
   type: 'balanced' | 'learning' | 'time';
-  proposal_type?: 'balanced' | 'learning' | 'time';
-  type_label?: string;
-  title?: string;
-  tagline?: string;
-  recommended?: boolean;
-  description?: string;
+  type_label: string;
+  title: string;
+  description: string;
   stats_summary?: string;
-  session_info?: string;
   pills?: string[];
-  changes?: string[];
-  impact?: string;
-  why_this_option?: string;
-  suggested_due_date?: string;
+  explanation?: string;
 }
 
 export interface ReplanAlternativesResponse {
   goal_id: number;
   goal_title?: string;
   completed_count?: number;
-  recorded_hours?: number;
-  progress_percentage?: number;
+  completed_hours?: number;
+  current_progress_percentage?: number;
   proposals?: ReplanAlternativeItem[];
-  alternatives?: ReplanAlternativeItem[];
 }
 
 export interface ActivitySuggestionResponse {

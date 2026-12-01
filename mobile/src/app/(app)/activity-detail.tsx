@@ -311,9 +311,6 @@ export default function ActivityDetailScreen() {
 
         <View style={styles.mainActivityCard}>
           <View style={styles.activityBadgeRow}>
-            <View style={styles.badgeContainer}>
-              <Text style={styles.badgeText}>D1</Text>
-            </View>
             <Text style={styles.stageInfoText} numberOfLines={1}>{stageInfo}</Text>
           </View>
           <Text style={styles.activityMainTitle}>{activityTitle}</Text>
@@ -410,7 +407,7 @@ export default function ActivityDetailScreen() {
                               onPress={() => handleOpenActivityEvaluation(res)}
                               activeOpacity={0.85}
                             >
-                              <Text style={styles.miniEvalButtonText}>Comprobar este tema</Text>
+                              <Text style={styles.miniEvalButtonText}>Ver contenido completo</Text>
                               <Feather name="arrow-right" size={14} color="#174A62" />
                             </TouchableOpacity>
                           </View>
@@ -495,8 +492,6 @@ const styles = StyleSheet.create({
   topBarTitle: { fontSize: 11, fontWeight: '800', color: '#627D98', letterSpacing: 0.8, flex: 1, textAlign: 'center', marginHorizontal: 8 },
   mainActivityCard: { backgroundColor: '#174A62', borderRadius: 20, padding: 18, shadowColor: '#174A62', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.1, elevation: 4 },
   activityBadgeRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
-  badgeContainer: { backgroundColor: '#D8ECF8', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3, marginRight: 8 },
-  badgeText: { fontSize: 11, fontWeight: '800', color: '#174A62' },
   stageInfoText: { fontSize: 11, fontWeight: '700', color: '#94B8CD', letterSpacing: 0.5, flex: 1 },
   activityMainTitle: { fontSize: 20, fontWeight: '800', color: '#FFFFFF', marginBottom: 6 },
   activityDescText: { fontSize: 13, color: '#D8ECF8', lineHeight: 18 },

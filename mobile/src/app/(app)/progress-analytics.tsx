@@ -440,12 +440,6 @@ export default function ProgressAnalyticsScreen() {
             {/* Componente reutilizado de Progreso por Etapa */}
             <GoalStageProgressSection
               stages={chartData.stage_progress}
-              onPressHistory={() =>
-                router.navigate({
-                  pathname: '/activity-history',
-                  params: { goalId: activeGoalId ? String(activeGoalId) : '' },
-                })
-              }
             />
 
             {/* Botón Inferior Principal */}

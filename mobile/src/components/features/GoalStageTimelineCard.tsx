@@ -14,7 +14,6 @@ interface GoalStageTimelineCardProps {
 }
 
 export function GoalStageTimelineCard({ stage, index, onPress }: GoalStageTimelineCardProps) {
-  const isFirst = index === 0;
   const stageActivityCount = stage.activities?.length ?? 0;
 
   return (
@@ -31,12 +30,7 @@ export function GoalStageTimelineCard({ stage, index, onPress }: GoalStageTimeli
         </View>
 
         <View style={styles.stageInfo}>
-          <Text style={styles.stageBadge}>
-            {isFirst ? 'PRIMERA ETAPA' : `ETAPA ${index + 1}`}
-          </Text>
-          <Text style={styles.stageTitle}>
-            Etapa {index + 1} — {stage.name}
-          </Text>
+          <Text style={styles.stageTitle}>{stage.name}</Text>
           <Text style={styles.stageSubtitle}>
             {stageActivityCount} actividades
           </Text>
@@ -80,13 +74,6 @@ const styles = StyleSheet.create({
   },
   stageInfo: {
     flex: 1,
-  },
-  stageBadge: {
-    fontSize: 9,
-    fontWeight: '800',
-    color: '#627D98',
-    letterSpacing: 0.8,
-    marginBottom: 2,
   },
   stageTitle: {
     fontSize: 15,

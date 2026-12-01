@@ -416,36 +416,19 @@ export default function EvaluationScreen() {
               </View>
             ) : null}
 
-            {/* HU-41: Detectar conocimientos por mejorar */}
+            {/* HU-41, HU-42: temas por mejorar y refuerzo, en una sola tarjeta */}
             {evaluationResult.weak_topics && evaluationResult.weak_topics.length > 0 ? (
               <View style={styles.weakTopicsCard}>
                 <View style={styles.weakTopicsHeader}>
                   <Feather name="alert-circle" size={18} color="#D97706" />
-                  <Text style={styles.weakTopicsTitle}>Temas detectados por mejorar</Text>
+                  <Text style={styles.weakTopicsTitle}>Temas por mejorar</Text>
                 </View>
-                <Text style={styles.weakTopicsDesc}>
-                  El sistema detectó que los siguientes conceptos presentan oportunidad de refuerzo:
-                </Text>
                 {evaluationResult.weak_topics.map((topic, idx) => (
                   <View key={idx} style={styles.weakTopicRow}>
                     <View style={styles.weakTopicDot} />
                     <Text style={styles.weakTopicName}>{topic}</Text>
                   </View>
                 ))}
-              </View>
-            ) : null}
-
-            {/* HU-42: Agregar aprendizaje de refuerzo */}
-            {evaluationResult.weak_topics && evaluationResult.weak_topics.length > 0 ? (
-              <View style={styles.reinforcementCard}>
-                <View style={styles.reinforcementHeader}>
-                  <Feather name="book-open" size={18} color="#174A62" />
-                  <Text style={styles.reinforcementTitle}>Refuerzo adaptativo recomendado</Text>
-                </View>
-                <Text style={styles.reinforcementDesc}>
-                  La IA propone añadir una sesión de aprendizaje focalizada en &quot;
-                  {evaluationResult.weak_topics[0]}&quot;.
-                </Text>
 
                 {reinforcementAdded ? (
                   <View style={styles.reinforcementSuccessBox}>
@@ -455,23 +438,30 @@ export default function EvaluationScreen() {
                     </Text>
                   </View>
                 ) : (
-                  <TouchableOpacity
-                    style={styles.addReinforcementBtn}
-                    onPress={handleAddReinforcement}
-                    disabled={addingReinforcement}
-                    activeOpacity={0.85}
-                  >
-                    {addingReinforcement ? (
-                      <ActivityIndicator size="small" color="#FFFFFF" />
-                    ) : (
-                      <>
-                        <Feather name="plus-circle" size={18} color="#FFFFFF" style={{ marginRight: 8 }} />
-                        <Text style={styles.addReinforcementBtnText}>
-                          Añadir actividad de refuerzo al plan
-                        </Text>
-                      </>
-                    )}
-                  </TouchableOpacity>
+                  <>
+                    {evaluationResult.weak_topics.length > 1 ? (
+                      <Text style={styles.weakTopicsDesc}>
+                        El refuerzo se enfocará en &quot;{evaluationResult.weak_topics[0]}&quot;.
+                      </Text>
+                    ) : null}
+                    <TouchableOpacity
+                      style={styles.addReinforcementBtn}
+                      onPress={handleAddReinforcement}
+                      disabled={addingReinforcement}
+                      activeOpacity={0.85}
+                    >
+                      {addingReinforcement ? (
+                        <ActivityIndicator size="small" color="#FFFFFF" />
+                      ) : (
+                        <>
+                          <Feather name="plus-circle" size={18} color="#FFFFFF" style={{ marginRight: 8 }} />
+                          <Text style={styles.addReinforcementBtnText}>
+                            Añadir actividad de refuerzo al plan
+                          </Text>
+                        </>
+                      )}
+                    </TouchableOpacity>
+                  </>
                 )}
               </View>
             ) : null}
@@ -535,17 +525,6 @@ export default function EvaluationScreen() {
             {/* Contenido formativo adaptado al tipo de recurso */}
             {resourceType === 'LECTURA' && (
               <View style={styles.resourceContentCard}>
-                <View style={styles.contentHeaderRow}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <Feather name="book-open" size={18} color="#174A62" />
-                    <Text style={styles.contentSectionTitle}>Artículo formativo de lectura</Text>
-                  </View>
-                  <View style={styles.miniDurationBadge}>
-                    <Feather name="clock" size={12} color="#174A62" />
-                    <Text style={styles.miniDurationText}>{resourceDuration}</Text>
-                  </View>
-                </View>
-
                 {/* Resumen pedagógico inicial */}
                 <View style={styles.readingIntroCard}>
                   <Text style={styles.readingIntroLabel}>PROPÓSITO DE LA LECTURA</Text>
@@ -557,7 +536,6 @@ export default function EvaluationScreen() {
 
                 {/* Texto completo y desarrollado del artículo de lectura */}
                 <View style={styles.articleBodyContainer}>
-                  <Text style={styles.articleSectionSubtitle}>Contenido completo del tema</Text>
                   {readingContent.split('\n\n').map((paragraph, pIdx) => (
                     <Text key={pIdx} style={styles.articleParagraph}>
                       {paragraph.trim()}
@@ -700,27 +678,6 @@ export default function EvaluationScreen() {
                 </View>
               </View>
             )}
-
-            {/* Tarjeta explicativa sobre la evaluación posterior */}
-            <View style={styles.evalPromptCard}>
-              <Feather name="help-circle" size={20} color="#174A62" />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.evalPromptTitle}>
-                  {resourceType === 'LECTURA'
-                    ? 'Comprobación de lectura'
-                    : resourceType === 'VÍDEO'
-                    ? 'Comprobación del vídeo'
-                    : 'Validación del taller práctico'}
-                </Text>
-                <Text style={styles.evalPromptDesc}>
-                  {resourceType === 'LECTURA'
-                    ? 'Pon a prueba tu retención de lo leído con preguntas diagnósticas adaptativas y refuerzo con IA.'
-                    : resourceType === 'VÍDEO'
-                    ? 'Verifica los conceptos vistos en el tutorial con preguntas diagnósticas adaptativas.'
-                    : 'Comprueba los conocimientos operativos adquiridos con preguntas diagnósticas adaptativas.'}
-                </Text>
-              </View>
-            </View>
 
             {/* Botón para iniciar la evaluación */}
             <TouchableOpacity
@@ -1248,11 +1205,6 @@ const styles = StyleSheet.create({
     borderLeftWidth: 3,
     borderLeftColor: '#174A62',
   },
-  articleSectionSubtitle: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: '#174A62',
-  },
   articleSectionBody: {
     fontSize: 12,
     color: '#4A5568',
@@ -1492,33 +1444,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#92400E',
   },
-  reinforcementCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 18,
-    padding: 16,
-    gap: 10,
-    borderWidth: 1,
-    borderColor: '#CBD5E1',
-    shadowColor: '#174A62',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    elevation: 2,
-  },
-  reinforcementHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  reinforcementTitle: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: '#174A62',
-  },
-  reinforcementDesc: {
-    fontSize: 12,
-    color: '#4A5568',
-    lineHeight: 17,
-  },
   reinforcementSuccessBox: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1616,27 +1541,6 @@ const styles = StyleSheet.create({
     flex: 1,
     lineHeight: 18,
   },
-  evalPromptCard: {
-    backgroundColor: '#EBF5FB',
-    borderRadius: 16,
-    padding: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    borderWidth: 1,
-    borderColor: '#D8ECF8',
-  },
-  evalPromptTitle: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: '#174A62',
-  },
-  evalPromptDesc: {
-    fontSize: 11,
-    color: '#627D98',
-    marginTop: 2,
-    lineHeight: 16,
-  },
   startQuizButton: {
     backgroundColor: '#174A62',
     borderRadius: 18,
@@ -1654,20 +1558,6 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 15,
     fontWeight: '800',
-  },
-  miniDurationBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#EBF5FB',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
-  },
-  miniDurationText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#174A62',
   },
   readingIntroCard: {
     backgroundColor: '#F8FAFC',

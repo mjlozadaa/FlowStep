@@ -25,6 +25,7 @@ export default function RecommendationScreen() {
   const params = useLocalSearchParams<{ goalId?: string; activityTitle?: string; goalTitle?: string }>();
   const [loading, setLoading] = useState<boolean>(true);
   const [diagnostic, setDiagnostic] = useState<RecommendationDiagnostic | null>(null);
+  const [requestVersion, setRequestVersion] = useState(0);
 
   const goalIdNum = params.goalId ? Number(params.goalId) : 1;
 
@@ -52,28 +53,14 @@ export default function RecommendationScreen() {
     return () => {
       isMounted = false;
     };
-  }, [goalIdNum, token]);
+  }, [goalIdNum, token, requestVersion]);
 
   const goalTitle = diagnostic?.goal_title || params.goalTitle || 'Objetivo actual';
-  const activityTitle = diagnostic?.activity_title || params.activityTitle || 'Actividad pendiente';
-  const progressPercent = diagnostic?.metrics?.progress_percentage ?? 25;
-  const completedCount = diagnostic?.metrics?.completed_activities ?? 3;
-  const availableHours =
-    diagnostic?.metrics?.available_hours ??
-    diagnostic?.metrics?.available_hours_weekly ??
-    4;
-  const solutionTitle = diagnostic?.solution_focus || 'Dar más espacio al aprendizaje';
-  const solutions = diagnostic?.solutions?.length
-    ? diagnostic.solutions
-    : [
-        `Conservar las ${completedCount} actividades ya completadas.`,
-        'Añadir un recurso breve sobre conceptos clave.',
-        `Reprogramar "${activityTitle}" a tu horario de mayor concentración.`,
-      ];
-  const benefitText =
-    diagnostic?.expected_benefit ||
-    diagnostic?.recommended_actions?.[0] ||
-    'Recuperar el ritmo manteniendo sesiones adaptadas a tu disponibilidad.';
+  const metrics = diagnostic?.metrics;
+  const availableHours = metrics?.available_hours ?? metrics?.available_hours_weekly;
+  const solutions = diagnostic?.solutions ?? [];
+  const benefitText = diagnostic?.expected_benefit || diagnostic?.recommended_actions?.[0];
+  const needsAdjustment = diagnostic?.alert_level !== 'info';
 
   const handleBack = useCallback(() => {
     if (params.goalId && router.canGoBack()) {
@@ -133,6 +120,17 @@ export default function RecommendationScreen() {
             <ActivityIndicator size="large" color="#174A62" />
             <Text style={styles.loadingText}>Analizando tu progreso con Flow AI...</Text>
           </View>
+        ) : !diagnostic ? (
+          <View style={styles.loadingContainer}>
+            <Text style={styles.loadingText}>No se pudo cargar la recomendación.</Text>
+            <TouchableOpacity
+              style={styles.secondaryButton}
+              activeOpacity={0.7}
+              onPress={() => setRequestVersion((version) => version + 1)}
+            >
+              <Text style={styles.secondaryButtonText}>Reintentar</Text>
+            </TouchableOpacity>
+          </View>
         ) : (
           <>
             {/* Tarjeta Destacada de Mascota / Título */}
@@ -141,70 +139,83 @@ export default function RecommendationScreen() {
                 <FlowMascotAvatar />
               </View>
               <Text style={styles.highlightSubTag}>RECOMENDACIÓN DE FLOW</Text>
-              <Text style={styles.highlightTitle}>Recupera el ritmo sin sobrecargarte</Text>
+              <Text style={styles.highlightTitle}>
+                {needsAdjustment ? 'Recupera el ritmo sin sobrecargarte' : 'Sigue avanzando a tu ritmo'}
+              </Text>
               <Text style={styles.highlightDesc}>
-                Detectamos una oportunidad para ajustar tu plan de &quot;{goalTitle}&quot;.
+                {needsAdjustment
+                  ? `Detectamos una oportunidad para ajustar tu plan de "${goalTitle}".`
+                  : `Sugerencias para tu plan de "${goalTitle}".`}
               </Text>
             </View>
 
             {/* Alerta de Retraso / Diagnóstico */}
-            <View style={styles.alertCard}>
-              <View style={styles.alertIconBox}>
-                <Feather
-                  name={diagnostic?.alert_level === 'critical' ? 'alert-triangle' : 'alert-circle'}
-                  size={20}
-                  color={diagnostic?.alert_level === 'critical' ? '#E53E3E' : '#C53030'}
-                />
+            {diagnostic.alert_message || diagnostic.why_suggested ? (
+              <View style={styles.alertCard}>
+                <View style={styles.alertIconBox}>
+                  <Feather
+                    name={diagnostic.alert_level === 'critical' ? 'alert-triangle' : needsAdjustment ? 'alert-circle' : 'info'}
+                    size={20}
+                    color={needsAdjustment ? '#C53030' : '#174A62'}
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.alertCategory}>¿POR QUÉ TE LA SUGERIMOS?</Text>
+                  {diagnostic.alert_message ? (
+                    <Text style={styles.alertTitle}>{diagnostic.alert_message}</Text>
+                  ) : null}
+                  {diagnostic.why_suggested ? (
+                    <Text style={styles.alertDesc}>{diagnostic.why_suggested}</Text>
+                  ) : null}
+                </View>
               </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.alertCategory}>¿POR QUÉ TE LA SUGERIMOS?</Text>
-                <Text style={styles.alertTitle}>
-                  {diagnostic?.alert_message || `Una actividad lleva ${diagnostic?.max_days_late ?? 2} días de retraso`}
-                </Text>
-                <Text style={styles.alertDesc}>
-                  {diagnostic?.why_suggested ||
-                    `"${activityTitle}" no pudo completarse en la fecha estimada y registraste notas de dificultad.`}
-                </Text>
-              </View>
-            </View>
+            ) : null}
 
             {/* Mini Métricas del Estado */}
-            <View style={styles.metricsRow}>
-              <View style={styles.metricCard}>
-                <Text style={styles.metricValue}>{progressPercent}%</Text>
-                <Text style={styles.metricLabel}>progreso actual</Text>
+            {metrics ? (
+              <View style={styles.metricsRow}>
+                <View style={styles.metricCard}>
+                  <Text style={styles.metricValue}>{metrics.progress_percentage ?? 0}%</Text>
+                  <Text style={styles.metricLabel}>progreso actual</Text>
+                </View>
+                <View style={styles.metricCard}>
+                  <Text style={styles.metricValue}>{metrics.completed_activities ?? 0}</Text>
+                  <Text style={styles.metricLabel}>completadas</Text>
+                </View>
+                {availableHours !== undefined ? (
+                  <View style={styles.metricCard}>
+                    <Text style={styles.metricValue}>{availableHours} h</Text>
+                    <Text style={styles.metricLabel}>disponibles</Text>
+                  </View>
+                ) : null}
               </View>
-              <View style={styles.metricCard}>
-                <Text style={styles.metricValue}>{completedCount}</Text>
-                <Text style={styles.metricLabel}>completadas</Text>
-              </View>
-              <View style={styles.metricCard}>
-                <Text style={styles.metricValue}>{availableHours} h</Text>
-                <Text style={styles.metricLabel}>disponibles</Text>
-              </View>
-            </View>
+            ) : null}
 
             {/* Caja de lo que busca solucionar */}
-            <View style={styles.solutionCard}>
-              <Text style={styles.solutionCategory}>QUÉ BUSCA SOLUCIONAR</Text>
-              <Text style={styles.solutionTitle}>{solutionTitle}</Text>
+            {diagnostic.solution_focus || solutions.length ? (
+              <View style={styles.solutionCard}>
+                <Text style={styles.solutionCategory}>QUÉ BUSCA SOLUCIONAR</Text>
+                {diagnostic.solution_focus ? (
+                  <Text style={styles.solutionTitle}>{diagnostic.solution_focus}</Text>
+                ) : null}
 
-              <View style={styles.checkList}>
-                {solutions.map((item, idx) => (
-                  <View key={idx} style={styles.checkRow}>
-                    <Feather name="check" size={14} color="#2F855A" />
-                    <Text style={styles.checkText}>{item}</Text>
+                <View style={styles.checkList}>
+                  {solutions.map((item, idx) => (
+                    <View key={idx} style={styles.checkRow}>
+                      <Feather name="check" size={14} color="#2F855A" />
+                      <Text style={styles.checkText}>{item}</Text>
+                    </View>
+                  ))}
+                </View>
+
+                {benefitText ? (
+                  <View style={styles.benefitBox}>
+                    <Feather name="zap" size={14} color="#174A62" />
+                    <Text style={styles.benefitText}>Beneficio esperado: {benefitText}</Text>
                   </View>
-                ))}
+                ) : null}
               </View>
-
-              <View style={styles.benefitBox}>
-                <Feather name="zap" size={14} color="#174A62" />
-                <Text style={styles.benefitText}>
-                  Beneficio esperado: {benefitText}
-                </Text>
-              </View>
-            </View>
+            ) : null}
 
             {/* Botón principal: Comparar propuestas */}
             <TouchableOpacity

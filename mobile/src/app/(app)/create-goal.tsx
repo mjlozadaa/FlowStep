@@ -138,10 +138,9 @@ export default function CreateGoalScreen() {
           keyboardShouldPersistTaps="handled"
         >
           <View style={styles.container}>
-            {/* Cabecera superior con BackButton unificado y el indicador de paso */}
+            {/* Cabecera superior con BackButton unificado y la marca */}
             <View style={styles.topRow}>
               <BackButton />
-              <Text style={styles.stepIndicator}>PASO 1 DE 1</Text>
               <BrandHeader showTagline={false} />
             </View>
 
@@ -293,12 +292,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 4,
-  },
-  stepIndicator: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#627D98',
-    letterSpacing: 1,
   },
   avatarContainer: {
     alignItems: 'center',

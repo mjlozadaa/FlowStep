@@ -11,85 +11,83 @@ interface GoalEvolutionCardProps {
   weeklyProgress?: WeeklyProgressItem[];
 }
 
+/** La fecha llega como "YYYY-MM-DD..." y se interpreta en la hora local del celular. */
+function toLocalDay(value: string): Date {
+  const [year, month, day] = value.slice(0, 10).split('-').map(Number);
+  return new Date(year, month - 1, day);
+}
+
+const formatDay = (date: Date) =>
+  date.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
+
 export function GoalEvolutionCard({ weeklyProgress = [] }: GoalEvolutionCardProps) {
-  // Si no hay datos de la API, usamos un mock compatible con la estructura real
-  const points = weeklyProgress.length > 0 ? weeklyProgress : [
-    { week_start: '2026-05-20', minutes_spent: 30, completed_estimated_minutes: 30, planned_estimated_minutes: 100 },
-    { week_start: '2026-05-27', minutes_spent: 60, completed_estimated_minutes: 60, planned_estimated_minutes: 100 },
-    { week_start: '2026-06-03', minutes_spent: 90, completed_estimated_minutes: 90, planned_estimated_minutes: 100 },
-  ];
+  const today = new Date();
+  const monday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - ((today.getDay() + 6) % 7));
+
+  // Solo semanas ya iniciadas (las futuras aún no tienen tiempo registrado); las 6 últimas.
+  const points = weeklyProgress
+    .filter((item) => toLocalDay(item.week_start) <= today)
+    .slice(-6);
+  const thisWeekMinutes = points
+    .filter((item) => toLocalDay(item.week_start).getTime() === monday.getTime())
+    .reduce((total, item) => total + item.minutes_spent, 0);
+  const hasTime = points.some((item) => item.minutes_spent > 0);
+  // El eje se ajusta al valor más alto (múltiplo de 30, mínimo 60).
+  const axisMax = Math.max(60, Math.ceil(Math.max(0, ...points.map((p) => p.minutes_spent)) / 30) * 30);
 
   return (
     <View style={styles.card}>
       <View style={styles.cardHeaderRowSpace}>
         <View>
           <Text style={styles.sectionCategory}>EVOLUCIÓN</Text>
-          <Text style={styles.sectionTitle}>Avance en el tiempo</Text>
+          <Text style={styles.sectionTitle}>Tiempo dedicado</Text>
         </View>
-        <View style={styles.badgeEvolution}>
-          <Text style={styles.badgeEvolutionText}>+3% esta semana</Text>
-        </View>
+        {hasTime ? (
+          <View style={styles.badgeEvolution}>
+            <Text style={styles.badgeEvolutionText}>{thisWeekMinutes} min esta semana</Text>
+          </View>
+        ) : null}
       </View>
 
-      <View style={styles.chartContainer}>
-        <View style={styles.yAxisLabels}>
-          <Text style={styles.axisText}>100m</Text>
-          <Text style={styles.axisText}>60m</Text>
-          <Text style={styles.axisText}>30m</Text>
-          <Text style={styles.axisText}>0m</Text>
-        </View>
+      {hasTime ? (
+        <>
+          <View style={styles.chartContainer}>
+            <View style={styles.yAxisLabels}>
+              {[1, 2 / 3, 1 / 3, 0].map((ratio) => (
+                <Text key={ratio} style={styles.axisText}>{Math.round(axisMax * ratio)}m</Text>
+              ))}
+            </View>
 
-        <View style={styles.graphArea}>
-          <View style={[styles.gridLine, { top: '0%' }]} />
-          <View style={[styles.gridLine, { top: '33%' }]} />
-          <View style={[styles.gridLine, { top: '66%' }]} />
-          <View style={[styles.gridLine, { top: '100%' }]} />
+            <View style={styles.graphArea}>
+              <View style={[styles.gridLine, { top: '0%' }]} />
+              <View style={[styles.gridLine, { top: '33%' }]} />
+              <View style={[styles.gridLine, { top: '66%' }]} />
+              <View style={[styles.gridLine, { top: '100%' }]} />
 
-          <View style={styles.lineOverlay} />
+              <View style={styles.lineOverlay} />
 
-          {points.map((pt, idx) => {
-            // Calculamos una altura proporcional basada en los minutos invertidos (máximo 120 min de referencia)
-            const maxRefMinutes = 120;
-            const bottomPercent = Math.min(100, Math.max(5, (pt.minutes_spent / maxRefMinutes) * 100));
-            
-            // Formatear la fecha '2026-05-20' a algo corto como '20 may'
-            let formattedLabel = pt.week_start;
-            try {
-              const dateObj = new Date(pt.week_start);
-              if (!isNaN(dateObj.getTime())) {
-                formattedLabel = dateObj.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
-              }
-            } catch {
-              // fallback
-            }
+              {points.map((pt) => (
+                <View
+                  key={pt.week_start}
+                  style={[styles.pointWrapper, { bottom: `${(pt.minutes_spent / axisMax) * 100}%` }]}
+                >
+                  <View style={styles.dataPoint} />
+                </View>
+              ))}
+            </View>
+          </View>
 
-            return (
-              <View key={idx} style={[styles.pointWrapper, { bottom: `${bottomPercent}%` }]}>
-                <View style={styles.dataPoint} />
-              </View>
-            );
-          })}
-        </View>
-      </View>
-
-      <View style={styles.xAxisLabels}>
-        {points.map((pt, idx) => {
-          let label = pt.week_start;
-          try {
-            const dateObj = new Date(pt.week_start);
-            if (!isNaN(dateObj.getTime())) {
-              label = dateObj.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
-            }
-          } catch {
-            // fallback
-          }
-          return (
-            <Text key={idx} style={styles.axisText} numberOfLines={1}>
-              {label}
-            </Text>
-          );
-        })}
-      </View>
+          <View style={styles.xAxisLabels}>
+            {points.map((pt) => (
+              <Text key={pt.week_start} style={styles.axisText} numberOfLines={1}>
+                {formatDay(toLocalDay(pt.week_start))}
+              </Text>
+            ))}
+          </View>
+        </>
+      ) : (
+        <Text style={styles.axisText}>Aún no registraste tiempo en este objetivo.</Text>
+      )}
     </View>
   );
 }

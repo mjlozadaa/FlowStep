@@ -1,4 +1,4 @@
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 interface StageProgressItem {
   stage_id?: number;
@@ -11,17 +11,13 @@ interface StageProgressItem {
 
 interface GoalStageProgressSectionProps {
   stages: StageProgressItem[];
-  onPressHistory: () => void;
 }
 
-export function GoalStageProgressSection({ stages, onPressHistory }: GoalStageProgressSectionProps) {
+export function GoalStageProgressSection({ stages }: GoalStageProgressSectionProps) {
   return (
     <View style={styles.card}>
       <View style={styles.cardHeaderRowSpace}>
         <Text style={styles.sectionTitle}>Progreso por etapa</Text>
-        <TouchableOpacity onPress={onPressHistory}>
-          <Text style={styles.linkText}>Ver historial</Text>
-        </TouchableOpacity>
       </View>
 
       {stages && stages.length > 0 ? (
@@ -84,11 +80,6 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: 'bold',
     color: '#0F2C40',
-  },
-  linkText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#174A62',
   },
   stageProgressItem: {
     marginBottom: 12,

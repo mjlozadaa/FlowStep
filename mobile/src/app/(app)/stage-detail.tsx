@@ -90,6 +90,7 @@ export default function StageDetailScreen() {
     stageId?: string;
     goalId?: string;
     title?: string;
+    description?: string;
   }>();
   const { token } = useAuth();
 
@@ -376,18 +377,16 @@ export default function StageDetailScreen() {
           {/* Top Bar con BackButton unificado */}
           <View style={styles.topBar}>
             <BackButton onPress={handleBack} />
-            <Text style={styles.headerStepTag}>ETAPA ACTIVA</Text>
+            <Text style={styles.headerStepTag}>DETALLE DE ETAPA</Text>
             <BrandHeader showTagline={false} />
           </View>
 
           {/* Hero Header */}
           <View style={styles.headerHero}>
-            <Text style={styles.stageBadge}>DETALLE DE ETAPA</Text>
             <Text style={styles.stageTitle}>{stageTitle}</Text>
-            <Text style={styles.stageSubtitle}>
-              Construye las bases que necesitas para empezar a avanzar con
-              confianza.
-            </Text>
+            {params.description ? (
+              <Text style={styles.stageSubtitle}>{params.description}</Text>
+            ) : null}
 
             <View style={styles.progressRow}>
               <Text style={styles.progressLabel}>Progreso de la etapa</Text>
@@ -406,14 +405,8 @@ export default function StageDetailScreen() {
             ) : null}
           </View>
 
-          {/* Banners (Agenda e Historial) */}
+          {/* Acceso al historial */}
           <StageBanners
-            onPressSchedule={() =>
-              router.navigate({
-                pathname: '/schedule',
-                params: { goalId: goalId ? String(goalId) : '' },
-              })
-            }
             onPressHistory={() =>
               router.navigate({
                 pathname: '/activity-history',
@@ -661,13 +654,6 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.06,
     elevation: 3,
-  },
-  stageBadge: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: '#174A62',
-    letterSpacing: 1.2,
-    marginBottom: 4,
   },
   stageTitle: {
     fontSize: 22,

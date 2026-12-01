@@ -322,7 +322,6 @@ export default function GoalPlanScreen() {
             <View style={styles.headerLeftContainer}>
               <BackButton onPress={handleBack} />
               <View style={{ flex: 1 }}>
-                <Text style={styles.badge}>TU PLAN PERSONALIZADO</Text>
                 <Text style={styles.mainTitle} numberOfLines={1}>Tu Plan Personalizado</Text>
               </View>
             </View>
@@ -469,25 +468,12 @@ export default function GoalPlanScreen() {
               <Text style={styles.miniMetricLabel}>Por semana</Text>
             </View>
 
-            <TouchableOpacity
-              style={styles.miniMetricCard}
-              activeOpacity={0.7}
-              onPress={() =>
-                router.navigate({
-                  pathname: '/progress-analytics',
-                  params: {
-                    goalId: goalId ? String(goalId) : '',
-                  },
-                } as any)
-              }
-            >
+            <View style={styles.miniMetricCard}>
               <Text style={styles.miniMetricValue}>
                 {progress ? `${progress.progress_percentage}%` : '—'}
               </Text>
-              <Text style={styles.miniMetricLabel}>
-                Progreso (ver)
-              </Text>
-            </TouchableOpacity>
+              <Text style={styles.miniMetricLabel}>Progreso</Text>
+            </View>
           </View>
 
           {/* Tarjeta de Acceso a Conocimientos para tu Objetivo (Sprint 5) */}
@@ -627,6 +613,7 @@ export default function GoalPlanScreen() {
                       stageId: String(stage.stage_id),
                       goalId: goalId ? String(goalId) : '',
                       title: stage.name,
+                      description: stage.description ?? '',
                     },
                   } as any)
                 }
@@ -685,13 +672,6 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.05,
     elevation: 1,
-  },
-  badge: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: '#174A62',
-    letterSpacing: 1.2,
-    marginBottom: 2,
   },
   mainTitle: {
     fontSize: 20,
