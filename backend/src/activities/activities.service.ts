@@ -534,7 +534,9 @@ export class ActivitiesService {
     filters?: ActivityHistoryFilterDto,
   ): Promise<any[]> {
     const params: any[] = [userId];
-    let query = 'SELECT * FROM v_activity_timeline WHERE user_id = $1';
+    // Se añade el nombre de la etapa; la vista solo trae su identificador.
+    let query = `SELECT v.*, (SELECT s.name FROM "STAGE" s WHERE s.stage_id = v.stage_id) AS stage_name
+      FROM v_activity_timeline v WHERE user_id = $1`;
 
     if (filters?.goal_id != null) {
       params.push(filters.goal_id);

@@ -6,6 +6,7 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   BackHandler,
   Platform,
   ScrollView,
@@ -339,6 +340,20 @@ export default function StageDetailScreen() {
     }
   };
 
+  // Eliminar no se puede deshacer desde la app: primero se confirma.
+  const handleConfirmDeleteActivity = () => {
+    if (!selectedActivity || isSubmitting) return;
+    const message = `¿Seguro que deseas eliminar "${selectedActivity.title}"?`;
+    if (Platform.OS === 'web') {
+      if (typeof window !== 'undefined' && window.confirm(message)) handleDeleteActivity();
+      return;
+    }
+    Alert.alert('Eliminar actividad', message, [
+      { text: 'Cancelar', style: 'cancel' },
+      { text: 'Eliminar', style: 'destructive', onPress: handleDeleteActivity },
+    ]);
+  };
+
   const handleDeleteActivity = async () => {
     if (!selectedActivity || !token || !stageId || isSubmitting) return;
 
@@ -607,7 +622,7 @@ export default function StageDetailScreen() {
 
           <TouchableOpacity
             style={[styles.modalDangerBtn, { marginTop: 10 }]}
-            onPress={handleDeleteActivity}
+            onPress={handleConfirmDeleteActivity}
             disabled={isSubmitting}
           >
             <Feather name="trash-2" size={16} color="#DC2626" />

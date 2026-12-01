@@ -3,7 +3,9 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   BackHandler,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -16,7 +18,7 @@ import { Screen } from '@/components/ui/Screen';
 import { BackButton } from '@/components/ui/BackButton';
 import { useAuth } from '@/contexts/auth-context';
 import { trackingApi } from '@/services/api/tracking';
-import { completeActivity } from '@/services/api/stages';
+import { completeActivity, getActivityStatus } from '@/services/api/stages';
 import {
   formatResourceMeta,
   getActivityResources,
@@ -129,6 +131,26 @@ export default function ActivityDetailScreen() {
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  // undefined: consultando; null: no se pudo consultar (se permite completar como siempre).
+  const [activityStatus, setActivityStatus] = useState<string | null | undefined>(undefined);
+  const isCompleted = activityStatus === 'completed';
+
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      if (!token) return undefined;
+      getActivityStatus(activityId, token)
+        .then((value) => {
+          if (active) setActivityStatus(value);
+        })
+        .catch(() => {
+          if (active) setActivityStatus(null);
+        });
+      return () => {
+        active = false;
+      };
+    }, [activityId, token]),
+  );
 
   const fallbackKnowledge = useMemo(
     () => buildFallbackActivityKnowledge(activityTitle, stageInfo, activityDesc),
@@ -189,7 +211,7 @@ export default function ActivityDetailScreen() {
   );
 
   const handleCompleteActivity = async () => {
-    if (!token || !activityId || isSubmitting) return;
+    if (!token || !activityId || isSubmitting || isCompleted) return;
 
     try {
       setIsSubmitting(true);
@@ -246,18 +268,25 @@ export default function ActivityDetailScreen() {
   };
 
   const handleSubmitMiss = async () => {
-    if (!selectedReasonId || isSubmitting) return;
+    if (!selectedReasonId || isSubmitting || !token || !activityId) return;
     try {
       setIsSubmitting(true);
-      if (token && activityId) {
-        await trackingApi.recordActivityMiss(
-          activityId,
-          { reason_id: selectedReasonId, details: missDetails },
-          token,
-        ).catch(() => {});
-      }
+      await trackingApi.recordActivityMiss(
+        activityId,
+        { reason_id: selectedReasonId, details: missDetails },
+        token,
+      );
       setMissModalVisible(false);
       setTimeout(() => router.back(), 300);
+    } catch (error) {
+      // Si no se guardó, la ventana queda abierta y se explica el motivo.
+      const message =
+        error instanceof Error ? error.message : 'No se pudo registrar el motivo.';
+      if (Platform.OS === 'web') {
+        window.alert(message);
+      } else {
+        Alert.alert('No se guardó', message);
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -430,44 +459,56 @@ export default function ActivityDetailScreen() {
           ) : null}
         </View>
 
-        <ActivityTimeCard
-          hoursSpent={hoursSpent}
-          onChangeHours={setHoursSpent}
-          minutesSpent={minutesSpent}
-          onChangeMinutes={setMinutesSpent}
-        />
+        {isCompleted ? (
+          <View style={styles.completedBox}>
+            <Feather name="check-circle" size={20} color="#166534" />
+            <Text style={styles.completedText}>Esta actividad ya está completada.</Text>
+          </View>
+        ) : (
+          <>
+            <ActivityTimeCard
+              hoursSpent={hoursSpent}
+              onChangeHours={setHoursSpent}
+              minutesSpent={minutesSpent}
+              onChangeMinutes={setMinutesSpent}
+            />
 
-        <ActivityDifficultyCard
-          selectedTag={selectedDifficultyTag}
-          // Tocar la opción ya marcada la quita: la dificultad es opcional.
-          onSelectTag={(tag) => setSelectedDifficultyTag((prev) => (prev === tag ? '' : tag))}
-          notes={difficultyNotes}
-          onChangeNotes={setDifficultyNotes}
-        />
+            <ActivityDifficultyCard
+              selectedTag={selectedDifficultyTag}
+              // Tocar la opción ya marcada la quita: la dificultad es opcional.
+              onSelectTag={(tag) => setSelectedDifficultyTag((prev) => (prev === tag ? '' : tag))}
+              notes={difficultyNotes}
+              onChangeNotes={setDifficultyNotes}
+            />
 
-        <TouchableOpacity
-          style={[styles.primaryActionButton, isSubmitting && styles.btnDisabled]}
-          onPress={handleCompleteActivity}
-          disabled={isSubmitting}
-          activeOpacity={0.85}
-        >
-          {isSubmitting ? (
-            <ActivityIndicator color="#FFFFFF" />
-          ) : (
-            <>
-              <Feather name="check" size={20} color="#FFFFFF" style={{ marginRight: 8 }} />
-              <Text style={styles.primaryActionText}>Marcar como completada</Text>
-            </>
-          )}
-        </TouchableOpacity>
+            <TouchableOpacity
+              style={[
+                styles.primaryActionButton,
+                (isSubmitting || activityStatus === undefined) && styles.btnDisabled,
+              ]}
+              onPress={handleCompleteActivity}
+              disabled={isSubmitting || activityStatus === undefined}
+              activeOpacity={0.85}
+            >
+              {isSubmitting ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <>
+                  <Feather name="check" size={20} color="#FFFFFF" style={{ marginRight: 8 }} />
+                  <Text style={styles.primaryActionText}>Marcar como completada</Text>
+                </>
+              )}
+            </TouchableOpacity>
 
-        <TouchableOpacity
-          style={styles.outlineActionButton}
-          onPress={handleOpenMissModal}
-          activeOpacity={0.8}
-        >
-          <Text style={styles.outlineActionText}>No pude completar esta actividad</Text>
-        </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.outlineActionButton}
+              onPress={handleOpenMissModal}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.outlineActionText}>No pude completar esta actividad</Text>
+            </TouchableOpacity>
+          </>
+        )}
       </ScrollView>
 
       <ActivityMissModal
@@ -491,6 +532,8 @@ const styles = StyleSheet.create({
   topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 },
   topBarTitle: { fontSize: 11, fontWeight: '800', color: '#627D98', letterSpacing: 0.8, flex: 1, textAlign: 'center', marginHorizontal: 8 },
   mainActivityCard: { backgroundColor: '#174A62', borderRadius: 20, padding: 18, shadowColor: '#174A62', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.1, elevation: 4 },
+  completedBox: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#F0FDF4', borderRadius: 16, padding: 16, borderWidth: 1, borderColor: '#BBF7D0' },
+  completedText: { flex: 1, fontSize: 13, fontWeight: '700', color: '#166534' },
   activityBadgeRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
   stageInfoText: { fontSize: 11, fontWeight: '700', color: '#94B8CD', letterSpacing: 0.5, flex: 1 },
   activityMainTitle: { fontSize: 20, fontWeight: '800', color: '#FFFFFF', marginBottom: 6 },

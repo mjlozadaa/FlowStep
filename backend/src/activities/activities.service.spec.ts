@@ -439,7 +439,7 @@ describe('ActivitiesService', () => {
 
       expect(result).toEqual(mockEvents);
       expect(mockActivityRepository.query).toHaveBeenCalledWith(
-        expect.stringContaining('SELECT * FROM v_activity_timeline WHERE user_id = $1'),
+        expect.stringContaining('FROM v_activity_timeline v WHERE user_id = $1'),
         expect.arrayContaining([7, 1, 'work_session', 50, 0]),
       );
     });

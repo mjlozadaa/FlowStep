@@ -2,8 +2,8 @@ import { Feather } from '@expo/vector-icons';
 import DateTimePicker, {
   DateTimePickerEvent,
 } from '@react-native-community/datetimepicker';
-import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { router } from 'expo-router';
+import { useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -18,11 +18,6 @@ import {
 import { BrandHeader } from '@/components/ui/BrandHeader';
 import { Screen } from '@/components/ui/Screen';
 import { BackButton } from '@/components/ui/BackButton';
-import { useAuth } from '@/contexts/auth-context';
-import {
-  getAvailability,
-  getWeeklyAvailabilityMinutes,
-} from '@/services/api/availability';
 import { GoalFormCard } from '@/components/features/GoalFormCard';
 import { GoalSettingsRow } from '@/components/features/GoalSettingsRow';
 import { FlowMascotAvatar } from '@/components/features/FlowMascotAvatar';
@@ -30,51 +25,12 @@ import { FlowMascotAvatar } from '@/components/features/FlowMascotAvatar';
 type Priority = 'baja' | 'media' | 'alta';
 
 export default function CreateGoalScreen() {
-  const [title, setTitle] = useState('Crear una aplicación web');
+  const [title, setTitle] = useState('');
   const [priority, setPriority] = useState<Priority>('media');
-  const [weeklyHours, setWeeklyHours] = useState<number | null>(null);
-  const [isLoadingAvailability, setIsLoadingAvailability] = useState(true);
-  const [availabilityError, setAvailabilityError] = useState<string | null>(null);
-  const [targetDate, setTargetDate] = useState<Date | null>(new Date(2026, 11, 30));
+  const [targetDate, setTargetDate] = useState<Date | null>(null);
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [isInputFocused, setIsInputFocused] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
-  const { token } = useAuth();
-
-  useFocusEffect(
-    useCallback(() => {
-      let active = true;
-      if (!token) return undefined;
-
-      getAvailability(token)
-        .then((slots) => {
-          if (!active) return;
-          setWeeklyHours(
-            slots.length > 0 ? getWeeklyAvailabilityMinutes(slots) / 60 : null,
-          );
-          setAvailabilityError(null);
-        })
-        .catch((error: unknown) => {
-          if (!active) return;
-          setWeeklyHours(null);
-          setAvailabilityError(
-            error instanceof Error ? error.message : 'No se pudo consultar la disponibilidad.',
-          );
-        })
-        .finally(() => {
-          if (active) setIsLoadingAvailability(false);
-        });
-
-      return () => {
-        active = false;
-      };
-    }, [token]),
-  );
-
-  const isAvailabilityLoading = isLoadingAvailability && Boolean(token);
-  const availabilityErrorMessage =
-    availabilityError ??
-    (!token ? 'Inicia sesión para consultar la disponibilidad.' : null);
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -174,14 +130,10 @@ export default function CreateGoalScreen() {
               <Text style={styles.errorText}>{errorMessage}</Text>
             ) : null}
 
-            {/* Componente 2: Configuración (Prioridad y Horas) */}
+            {/* Componente 2: Prioridad (las horas se definen en Disponibilidad) */}
             <GoalSettingsRow
               priority={priority}
               onSelectPriority={setPriority}
-              weeklyHours={weeklyHours}
-              onChangeHours={(newHours) => setWeeklyHours(newHours)}
-              isLoadingAvailability={isAvailabilityLoading}
-              availabilityErrorMessage={availabilityErrorMessage}
             />
 
             {/* Fecha Límite */}

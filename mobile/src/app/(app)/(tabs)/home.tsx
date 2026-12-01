@@ -50,17 +50,17 @@ export default function HomeScreen() {
 
     setIsLoading(true);
     setLoadError(null);
+    // Los complementos se cargan aparte: si uno falla o tarda, los objetivos se muestran igual.
+    getDelayAlerts(token).then(setAlerts).catch(() => setAlerts([]));
+    getWeeklySummary(token)
+      .then((data) => setWeeklySummary(data ?? null))
+      .catch(() => setWeeklySummary(null));
+    getPersonalizedRecommendations(token)
+      .then(setPersonalizedRec)
+      .catch(() => setPersonalizedRec(null));
+
     try {
-      const [overviewData, alertData, weeklyData, recData] = await Promise.all([
-        getGoalsOverview(token),
-        getDelayAlerts(token),
-        getWeeklySummary(token),
-        getPersonalizedRecommendations(token),
-      ]);
-      setGoals(overviewData);
-      setAlerts(alertData);
-      if (weeklyData) setWeeklySummary(weeklyData);
-      setPersonalizedRec(recData);
+      setGoals(await getGoalsOverview(token));
     } catch (error) {
       setLoadError(
         error instanceof Error
@@ -86,12 +86,8 @@ export default function HomeScreen() {
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'BUENOS DÍAS' : hour < 19 ? 'BUENAS TARDES' : 'BUENAS NOCHES';
 
-  // La recomendación aparece solo si hay retraso, un aviso o una dificultad registrada.
-  const showRecommendation = Boolean(
-    personalizedRec &&
-      personalizedRec.goal_id > 0 &&
-      (personalizedRec.alert_level !== 'info' || personalizedRec.difficulty_context),
-  );
+  // Es la entrada a Recomendación y Comparar propuestas: se muestra aunque vayas al día.
+  const showRecommendation = Boolean(personalizedRec && personalizedRec.goal_id > 0);
 
   const handleTogglePriority = () => {
     setPrioritySort((prev) => {
@@ -331,7 +327,7 @@ export default function HomeScreen() {
               <View style={{ flex: 1 }}>
                 <Text style={styles.recommendationTag}>RECOMENDACIÓN PERSONALIZADA</Text>
                 <Text style={styles.recommendationTitle}>
-                  {personalizedRec.alert_message || 'Ajusta una sesión para recuperar el ritmo'}
+                  {personalizedRec.alert_message || 'Revisa las sugerencias para tu plan'}
                 </Text>
                 {personalizedRec.solution_focus ? (
                   <Text style={styles.recommendationSubtitle}>

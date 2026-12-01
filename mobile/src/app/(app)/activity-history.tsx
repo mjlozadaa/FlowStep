@@ -18,6 +18,7 @@ import { useAuth } from '@/contexts/auth-context';
 import { trackingApi } from '@/services/api/tracking';
 import {
   type HistoryItem,
+  countCompletedActivities,
   mapBackendEventToHistoryItem,
 } from '@/services/tracking-helpers';
 import { HistoryStatsBanner } from '@/components/features/HistoryStatsBanner';
@@ -41,10 +42,13 @@ export default function ActivityHistoryScreen() {
       if (!token) {
         throw new Error('Inicia sesión para consultar el historial.');
       }
+      // El backend entrega 50 eventos por defecto: se piden más para que los totales cuadren.
       const rawData = await trackingApi.getActivityHistory(
-        params.goalId && /^\d+$/.test(params.goalId)
-          ? { goal_id: Number(params.goalId) }
-          : undefined,
+        {
+          goal_id:
+            params.goalId && /^\d+$/.test(params.goalId) ? Number(params.goalId) : undefined,
+          limit: 500,
+        },
         token,
       );
       if (Array.isArray(rawData)) {
@@ -72,12 +76,10 @@ export default function ActivityHistoryScreen() {
   );
 
   const stats = useMemo(() => {
-    let completedCount = 0;
     let totalMinutes = 0;
     let uncompletedCount = 0;
 
     historyItems.forEach((item) => {
-      if (item.status === 'completed') completedCount++;
       if (item.status === 'missed') uncompletedCount++;
       if (item.duration_str) {
         const matchH = /(\d+)\s*h/.exec(item.duration_str);
@@ -95,7 +97,7 @@ export default function ActivityHistoryScreen() {
         : '0 min';
 
     return {
-      completedCount,
+      completedCount: countCompletedActivities(historyItems),
       hoursSpent,
       uncompletedCount,
     };

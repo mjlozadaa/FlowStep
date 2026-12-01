@@ -445,6 +445,15 @@ export default function GoalPlanScreen() {
             isLoading={isGoalLoading}
           />
 
+          {progress?.goal_status === 'paused' ? (
+            <View style={styles.pausedBanner}>
+              <Feather name="pause-circle" size={18} color="#92400E" />
+              <Text style={styles.pausedText}>
+                Objetivo en pausa: no envía recordatorios. Puedes reanudarlo en el menú de opciones.
+              </Text>
+            </View>
+          ) : null}
+
           {/* 3 Mini Tarjetas de Métricas (Interactivas) */}
           <View style={styles.metricsRow}>
             <TouchableOpacity
@@ -672,6 +681,22 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.05,
     elevation: 1,
+  },
+  pausedBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: '#FFFBEB',
+    borderRadius: 14,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+  },
+  pausedText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#92400E',
   },
   mainTitle: {
     fontSize: 20,
