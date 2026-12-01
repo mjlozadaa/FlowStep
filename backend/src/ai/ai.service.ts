@@ -599,7 +599,7 @@ export class AiService {
   async generateGoalKnowledge(
     goalId: number,
     goalTitle: string,
-    completedRatio = 0.33,
+    completedRatio = 0,
     stageNames: string[] = [],
   ): Promise<GoalKnowledgeResponse> {
     const stageContext =
@@ -657,7 +657,6 @@ export class AiService {
         name,
         is_mastered: index < dominantCount,
         status,
-        stage_name: stageNames[index] || name,
       };
     });
 
@@ -867,6 +866,7 @@ export class AiService {
     goalTitle: string,
     stageNames: string[] = [],
     activity?: { title: string; stageName: string; description?: string },
+    topicNames: string[] = [],
   ): Promise<QuizQuestionItem[]> {
     const stageContext =
       stageNames && stageNames.length > 0
@@ -882,8 +882,18 @@ export class AiService {
       ${stageContext}
       Crea 5 preguntas diagnósticas de opción múltiple (A, B, C) con una sola respuesta correcta y explicación, específicas para evaluar progresivamente los conceptos de este objetivo (conceptos fundamentales, metodología, resolución de errores, buenas prácticas y aplicación práctica).`;
 
+    // HU-41: el dominio de un tema se actualiza cuando la categoría coincide con él.
+    const topicRule = topicNames.length
+      ? `La "category" de cada pregunta debe ser exactamente uno de estos temas del objetivo, copiado tal cual: ${JSON.stringify(topicNames)}. Asigna a cada pregunta el tema que mejor le corresponda.`
+      : '';
+    const normalize = (text: string) =>
+      text.normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase();
+    const matchTopic = (category: string) =>
+      topicNames.find((name) => normalize(name) === normalize(category)) ?? category;
+
     const prompt = `
       ${scope}
+      ${topicRule}
       Devuelve ESTRICTAMENTE un array JSON con:
       [
         {
@@ -905,7 +915,7 @@ export class AiService {
       if (Array.isArray(parsed) && parsed.length >= 2) {
         return parsed.map((item, idx) => ({
           id: item.id || idx + 1,
-          category: item.category || 'Conceptos clave',
+          category: matchTopic(item.category || 'Conceptos clave'),
           question: item.question,
           options: (item.options || []).map((opt) => {
             const isCorr = Boolean(opt.isCorrect ?? (opt as any).is_correct);

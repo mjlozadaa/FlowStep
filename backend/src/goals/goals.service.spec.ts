@@ -544,7 +544,7 @@ describe('GoalsService', () => {
         title: 'Bucles',
         stageName: 'Etapa 1',
         description: 'for y while',
-      });
+      }, []);
       await expect(service.getGoalEvaluation(1, 1, 99)).rejects.toThrow('no existe en este objetivo');
     });
 

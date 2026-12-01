@@ -1457,29 +1457,23 @@ export class GoalsService {
       throw new NotFoundException(`Objetivo con ID ${goalId} no encontrado`);
     }
 
-    const progressRows = await this.goalsRepository.query(
-      'SELECT * FROM v_goal_progress WHERE goal_id = $1',
-      [goalId],
-    ).catch(() => []);
-    const progressInfo = progressRows && progressRows.length > 0 ? progressRows[0] : null;
-    const progressPct = progressInfo ? Number(progressInfo.progress_percentage) || 0 : 0;
-    const completedRatio = Math.max(0, Math.min(progressPct / 100, 1));
     const stageNames = goal.stages?.map((s) => s.name) || [];
 
     // Sprint 5: los conocimientos se generan una vez y quedan en TOPIC / GOAL_TOPIC;
-    // desde ahi su estado se calcula con el avance real (v_goal_knowledge).
+    // desde ahi su dominio se calcula con lo demostrado en evaluaciones (v_goal_knowledge).
     const store = this.learningStore;
     if (store) {
       const saved = await store.safely('Leer conocimientos', () => store.loadGoalKnowledge(goalId, goal.title), null);
       if (saved) return saved;
     }
 
-    const generated = await this.aiService.generateGoalKnowledge(goalId, goal.title, completedRatio, stageNames);
+    // Un objetivo recién analizado no tiene temas dominados todavía.
+    const generated = await this.aiService.generateGoalKnowledge(goalId, goal.title, 0, stageNames);
     if (!store) return generated;
     const stored = await store.safely(
       'Guardar conocimientos',
       async () => {
-        await store.saveGoalKnowledge(goalId, generated, (goal.stages || []).map((s) => ({ stage_id: s.stage_id, name: s.name })));
+        await store.saveGoalKnowledge(goalId, generated);
         return store.loadGoalKnowledge(goalId, goal.title);
       },
       null,
@@ -1582,11 +1576,18 @@ export class GoalsService {
       if (open) return this.toPublicQuiz(open);
     }
 
+    // Las preguntas se clasifican con los temas del objetivo (se generan si aún no existen).
+    const knowledge = store
+      ? await store.safely('Leer temas del objetivo', () => this.getGoalKnowledge(userId, goalId), null)
+      : null;
+    const topicNames = knowledge?.topics?.map((topic) => topic.name) ?? [];
+
     const questions = await this.aiService.generateEvaluationQuiz(
       goalId,
       goal.title,
       stageNames,
       activity,
+      topicNames,
     );
 
     if (store) {

@@ -10,7 +10,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -94,10 +93,6 @@ export default function EvaluationScreen() {
     params.practicalExample ||
     `Por ejemplo, al abordar "${resourceCategory}", estructurar primero tus materiales y revisar los requerimientos te ahorra hasta un 40% del tiempo de ejecución posterior.`;
   const challengeTitle = params.challengeTitle || `Reto práctico: ${resourceTitle}`;
-
-  const [practiceNotes, setPracticeNotes] = useState('');
-  const [practicePerception, setPracticePerception] = useState<'easy' | 'good' | 'hard'>('good');
-  const [completedPracticeSteps, setCompletedPracticeSteps] = useState<number[]>([0]);
 
   let keyPoints: string[] = [];
   if (params.resourceKeyPoints) {
@@ -688,84 +683,20 @@ export default function EvaluationScreen() {
                   </Text>
                 </View>
 
-                {/* Checklist de pasos interactivos con contador de progreso */}
+                {/* Pasos como guía: la app no guarda avances de la práctica */}
                 <View style={styles.practiceStepsBox}>
-                  <View style={styles.practiceStepsHeaderRow}>
-                    <Text style={styles.practiceStepsTitle}>Pasos del ejercicio:</Text>
-                    <Text style={styles.practiceStepsCount}>
-                      {completedPracticeSteps.length} de {practiceSteps.length} listos
-                    </Text>
-                  </View>
-
-                  {practiceSteps.map((step, idx) => {
-                    const isChecked = completedPracticeSteps.includes(idx);
-                    return (
-                      <TouchableOpacity
-                        key={idx}
-                        style={[styles.practiceStepItem, isChecked && styles.practiceStepItemChecked]}
-                        activeOpacity={0.8}
-                        onPress={() => {
-                          if (isChecked) {
-                            setCompletedPracticeSteps((prev) => prev.filter((i) => i !== idx));
-                          } else {
-                            setCompletedPracticeSteps((prev) => [...prev, idx]);
-                          }
-                        }}
-                      >
-                        <View style={[styles.practiceCheckbox, isChecked && styles.practiceCheckboxChecked]}>
-                          {isChecked && <Feather name="check" size={13} color="#FFFFFF" />}
-                        </View>
-                        <Text style={[styles.practiceStepText, isChecked && styles.practiceStepTextChecked]}>
-                          <Text style={{ fontWeight: '700' }}>Paso {idx + 1}: </Text>
-                          {step}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-
-                {/* Registro de Resultados y Notas de la Práctica (Cumple HU-39) */}
-                <View style={styles.practiceNotesContainer}>
-                  <Text style={styles.practiceNotesLabel}>
-                    Registro de tus resultados o reflexiones (HU-39):
-                  </Text>
-                  <TextInput
-                    style={styles.practiceNotesInput}
-                    placeholder="Anota aquí qué lograste, qué aprendiste o cualquier conclusión de tu práctica..."
-                    placeholderTextColor="#94A3B8"
-                    value={practiceNotes}
-                    onChangeText={setPracticeNotes}
-                    multiline
-                    numberOfLines={3}
-                  />
-
-                  <Text style={styles.practicePerceptionLabel}>¿Cómo sentiste la dificultad del reto?</Text>
-                  <View style={styles.perceptionRow}>
-                    {[
-                      { key: 'easy', label: 'Fácil' },
-                      { key: 'good', label: 'Adecuado' },
-                      { key: 'hard', label: 'Desafiante' },
-                    ].map((item) => (
-                      <TouchableOpacity
-                        key={item.key}
-                        style={[
-                          styles.perceptionBtn,
-                          practicePerception === item.key && styles.perceptionBtnActive,
-                        ]}
-                        onPress={() => setPracticePerception(item.key as any)}
-                        activeOpacity={0.8}
-                      >
-                        <Text
-                          style={[
-                            styles.perceptionBtnText,
-                            practicePerception === item.key && styles.perceptionBtnTextActive,
-                          ]}
-                        >
-                          {item.label}
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
+                  <Text style={styles.practiceStepsTitle}>Pasos del ejercicio:</Text>
+                  {practiceSteps.map((step, idx) => (
+                    <View key={idx} style={styles.practiceStepItem}>
+                      <View style={styles.practiceStepNumber}>
+                        <Text style={styles.practiceStepNumberText}>{idx + 1}</Text>
+                      </View>
+                      {/* Algunos pasos ya vienen numerados como "Paso 1:" */}
+                      <Text style={styles.practiceStepText}>
+                        {step.replace(/^paso\s*\d+\s*[:.\-]\s*/i, '')}
+                      </Text>
+                    </View>
+                  ))}
                 </View>
               </View>
             )}
@@ -1441,11 +1372,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#EDF2F7',
   },
-  practiceStepsHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
   practiceStepsTitle: {
     fontSize: 11,
     fontWeight: '800',
@@ -1453,33 +1379,24 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
     textTransform: 'uppercase',
   },
-  practiceStepsCount: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#2F855A',
-  },
   practiceStepItem: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     gap: 10,
     paddingVertical: 6,
   },
-  practiceStepItemChecked: {
-    opacity: 0.7,
-  },
-  practiceCheckbox: {
+  practiceStepNumber: {
     width: 22,
     height: 22,
-    borderRadius: 6,
-    borderWidth: 1.5,
-    borderColor: '#94A3B8',
+    borderRadius: 11,
+    backgroundColor: '#E6F4EC',
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
   },
-  practiceCheckboxChecked: {
-    backgroundColor: '#2F855A',
-    borderColor: '#2F855A',
+  practiceStepNumberText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#2F855A',
   },
   practiceStepText: {
     fontSize: 12,
@@ -1487,68 +1404,6 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     flex: 1,
     lineHeight: 18,
-  },
-  practiceStepTextChecked: {
-    textDecorationLine: 'line-through',
-    color: '#64748B',
-  },
-  practiceNotesContainer: {
-    backgroundColor: '#F8FAFC',
-    borderRadius: 14,
-    padding: 14,
-    gap: 10,
-    borderWidth: 1,
-    borderColor: '#EDF2F7',
-  },
-  practiceNotesLabel: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#174A62',
-    letterSpacing: 0.5,
-    textTransform: 'uppercase',
-  },
-  practiceNotesInput: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#CBD5E1',
-    padding: 10,
-    fontSize: 12,
-    color: '#0F2C40',
-    minHeight: 60,
-    textAlignVertical: 'top',
-  },
-  practicePerceptionLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#627D98',
-    marginTop: 2,
-  },
-  perceptionRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  perceptionBtn: {
-    flex: 1,
-    paddingVertical: 8,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#CBD5E1',
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  perceptionBtnActive: {
-    backgroundColor: '#174A62',
-    borderColor: '#174A62',
-  },
-  perceptionBtnText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#627D98',
-  },
-  perceptionBtnTextActive: {
-    color: '#FFFFFF',
   },
   resultsContainer: {
     gap: 16,

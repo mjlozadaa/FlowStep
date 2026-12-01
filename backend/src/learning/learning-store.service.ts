@@ -157,11 +157,11 @@ export class LearningStoreService {
     };
   }
 
-  async saveGoalKnowledge(
-    goalId: number,
-    generated: GoalKnowledgeResponse,
-    stages: { stage_id: number; name: string }[],
-  ): Promise<void> {
+  /**
+   * Los temas no se asocian a etapas: su dominio sale de las evaluaciones (o de
+   * actividades vinculadas al tema), no del avance del plan.
+   */
+  async saveGoalKnowledge(goalId: number, generated: GoalKnowledgeResponse): Promise<void> {
     await this.dataSource.transaction(async (m) => {
       const existing = await m.query('SELECT 1 FROM "GOAL_TOPIC" WHERE goal_id = $1 LIMIT 1', [goalId]);
       if (existing.length) return;
@@ -171,14 +171,11 @@ export class LearningStoreService {
         if (!topic?.name?.trim()) continue;
         const isCurrent = generated.current_concept?.title?.trim() === topic.name.trim();
         const topicId = await this.topicId(m, topic.name, isCurrent ? generated.current_concept?.description : null);
-        const stage = stages.find(
-          (s) => topic.stage_name && s.name.trim().toLowerCase() === topic.stage_name.trim().toLowerCase(),
-        );
         order += 1;
         await m.query(
-          `INSERT INTO "GOAL_TOPIC" (goal_id, topic_id, stage_id, sort_order)
-           VALUES ($1, $2, $3, $4) ON CONFLICT (goal_id, topic_id) DO NOTHING`,
-          [goalId, topicId, stage?.stage_id ?? null, order],
+          `INSERT INTO "GOAL_TOPIC" (goal_id, topic_id, sort_order)
+           VALUES ($1, $2, $3) ON CONFLICT (goal_id, topic_id) DO NOTHING`,
+          [goalId, topicId, order],
         );
       }
     });

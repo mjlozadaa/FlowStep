@@ -140,7 +140,7 @@ export default function LearningScreen() {
 
   const activeGoalObj = goalsList.find((g) => g.goal_id === currentGoalId);
   const goalTitle = knowledge?.goal_title || activeGoalObj?.title || 'Objetivo de aprendizaje';
-  const dominantCount = knowledge?.dominant_count ?? 1;
+  const dominantCount = knowledge?.dominant_count ?? 0;
   const totalConcepts = knowledge?.total_concepts ?? (knowledge?.topics?.length || 4);
   const progressPercent = knowledge?.progress_percentage ?? (activeGoalObj?.progress_percentage || 0);
 
@@ -157,8 +157,8 @@ export default function LearningScreen() {
               : ('pending' as const)),
         }))
       : [
-          { name: `Fundamentos de ${goalTitle}`, status: 'completed' as const },
-          { name: 'Conceptos clave y práctica', status: 'current' as const },
+          { name: `Fundamentos de ${goalTitle}`, status: 'current' as const },
+          { name: 'Conceptos clave y práctica', status: 'pending' as const },
           { name: 'Técnicas intermedias', status: 'pending' as const },
           { name: 'Dominio avanzado', status: 'pending' as const },
         ];

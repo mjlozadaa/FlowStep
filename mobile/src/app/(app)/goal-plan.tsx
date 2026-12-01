@@ -306,9 +306,7 @@ export default function GoalPlanScreen() {
       ? stages.map((s) => s.name).slice(0, 3).join(', ')
       : `Fundamentos y habilidades de ${goal?.title || 'tu objetivo'}`;
 
-  const dominantCount =
-    knowledge?.dominant_count ??
-    (progress ? Math.round((stages.length || 3) * ((progress.progress_percentage || 0) / 100)) : 0);
+  const dominantCount = knowledge?.dominant_count ?? 0;
   const totalConcepts = knowledge?.total_concepts ?? (stages.length || 3);
   const knowledgeSubText = `${dominantCount} de ${totalConcepts} temas dominados`;
 
