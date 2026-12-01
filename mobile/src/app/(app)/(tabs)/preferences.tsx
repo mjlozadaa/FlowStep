@@ -33,15 +33,22 @@ export default function PreferencesScreen() {
   const [periodicSummaryEnabled, setPeriodicSummaryEnabled] = useState(true);
   const [reminderMinutes, setReminderMinutes] = useState(30);
   const [reminderStatus, setReminderStatus] = useState<ReminderStatus | null>(null);
+  const [reminderError, setReminderError] = useState<string | null>(null);
+  const [isSyncing, setIsSyncing] = useState(false);
 
   // Programa los avisos con las preferencias guardadas y muestra el resultado.
   const refreshReminders = useCallback(async () => {
     if (!token) return;
+    setIsSyncing(true);
     try {
       setReminderStatus(await syncReminders(token));
+      setReminderError(null);
     } catch (error) {
       console.warn('No se pudieron programar los recordatorios:', error);
       setReminderStatus(null);
+      setReminderError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setIsSyncing(false);
     }
   }, [token]);
 
@@ -139,8 +146,11 @@ export default function PreferencesScreen() {
     .toUpperCase()
     .slice(0, 2);
 
-  const reminderNotice =
-    reminderStatus?.state === 'denied'
+  const reminderNotice = isSyncing
+    ? 'Programando avisos…'
+    : reminderError
+    ? `No se pudieron programar los avisos. ${reminderError}`
+    : reminderStatus?.state === 'denied'
       ? 'Las notificaciones están bloqueadas. Toca aquí para activarlas en los ajustes del celular.'
       : reminderStatus?.state === 'unsupported'
       ? 'Los avisos solo funcionan en la app del celular, no en el navegador.'
@@ -256,7 +266,8 @@ export default function PreferencesScreen() {
               <Text
                 style={[
                   styles.reminderNotice,
-                  reminderStatus?.state === 'denied' && styles.reminderNoticeWarning,
+                  (reminderStatus?.state === 'denied' || (reminderError && !isSyncing)) &&
+                    styles.reminderNoticeWarning,
                 ]}
               >
                 {reminderNotice}

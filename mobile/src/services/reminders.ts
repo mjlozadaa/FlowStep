@@ -11,6 +11,25 @@ const CHANNEL_ID = 'reminders';
 const SUMMARY_ID = 'weekly-summary';
 /** Android puede entregar un aviso con retraso: durante este margen no se cancela. */
 const DELIVERY_GRACE_MS = 60 * 60 * 1000;
+/** Espera máxima por paso: sin límite, un paso colgado bloquearía todas las sincronizaciones. */
+const STEP_TIMEOUT_MS = 60 * 1000;
+
+/** Ejecuta un paso e indica en el error cuál falló o no respondió. */
+function step<T>(name: string, task: Promise<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`${name}: sin respuesta`)), STEP_TIMEOUT_MS);
+    task.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error: unknown) => {
+        clearTimeout(timer);
+        reject(new Error(`${name}: ${error instanceof Error ? error.message : String(error)}`));
+      },
+    );
+  });
+}
 
 export type ReminderStatus =
   | { state: 'scheduled'; activityReminders: number; weeklySummary: boolean }
@@ -35,17 +54,33 @@ function enqueue<T>(task: () => Promise<T>): Promise<T> {
   return result;
 }
 
-async function ensurePermission(): Promise<boolean> {
-  // En Android el canal debe existir antes de pedir el permiso.
-  if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
-      name: 'Recordatorios',
-      importance: AndroidImportance.HIGH,
-    });
+/**
+ * Canal propio de Android. Si el celular rechaza crearlo, se devuelve undefined y
+ * los avisos usan el canal predeterminado de la librería.
+ */
+async function createChannel(): Promise<string | undefined> {
+  if (Platform.OS !== 'android') return undefined;
+  try {
+    // El canal debe existir antes de pedir el permiso.
+    await step(
+      'Crear el canal',
+      Notifications.setNotificationChannelAsync(CHANNEL_ID, {
+        name: 'Recordatorios',
+        importance: AndroidImportance.HIGH,
+      }),
+    );
+    return CHANNEL_ID;
+  } catch (error) {
+    // console.log y no warn: el respaldo funciona y no debe mostrar un aviso sobre la app.
+    console.log('Se usará el canal de notificaciones predeterminado:', error);
+    return undefined;
   }
-  let permission = await Notifications.getPermissionsAsync();
+}
+
+async function ensurePermission(): Promise<boolean> {
+  let permission = await step('Consultar el permiso', Notifications.getPermissionsAsync());
   if (!permission.granted && permission.canAskAgain) {
-    permission = await Notifications.requestPermissionsAsync();
+    permission = await step('Pedir el permiso', Notifications.requestPermissionsAsync());
   }
   return permission.granted;
 }
@@ -56,14 +91,15 @@ const toDay = (date: Date) =>
 /** Vuelve a programar todos los avisos según las preferencias y la agenda actual. */
 export function syncReminders(token: string): Promise<ReminderStatus> {
   return enqueue(async () => {
-    const preferences = await getUserPreferences(token);
+    const preferences = await step('Consultar preferencias', getUserPreferences(token));
     const wantsActivities = preferences.reminders_enabled !== false;
     const wantsSummary = preferences.periodic_summary_enabled !== false;
 
     if (!wantsActivities && !wantsSummary) {
-      await Notifications.cancelAllScheduledNotificationsAsync();
+      await step('Cancelar avisos', Notifications.cancelAllScheduledNotificationsAsync());
       return { state: 'scheduled', activityReminders: 0, weeklySummary: false };
     }
+    const channelId = await createChannel();
     if (!(await ensurePermission())) return { state: 'denied' };
 
     // La agenda se consulta antes de cancelar: si falla la red, quedan los avisos anteriores.
@@ -72,10 +108,10 @@ export function syncReminders(token: string): Promise<ReminderStatus> {
       const today = new Date();
       const lastDay = new Date(today);
       lastDay.setDate(today.getDate() + REMINDER_DAYS_AHEAD);
-      const calendar = await getCalendarData(token, {
-        startDate: toDay(today),
-        endDate: toDay(lastDay),
-      });
+      const calendar = await step(
+        'Consultar la agenda',
+        getCalendarData(token, { startDate: toDay(today), endDate: toDay(lastDay) }),
+      );
       const earliest = new Date(Date.now() - DELIVERY_GRACE_MS);
       reminders = planActivityReminders(preferences, calendar.activities, earliest);
     }
@@ -90,19 +126,25 @@ export function syncReminders(token: string): Promise<ReminderStatus> {
     );
 
     // Se cancela solo lo que sobra, para no perder un aviso atrasado.
-    const pending = await Notifications.getAllScheduledNotificationsAsync();
+    const pending = await step(
+      'Leer avisos programados',
+      Notifications.getAllScheduledNotificationsAsync(),
+    );
     const upcomingIds = new Set(upcoming.map((reminder) => reminder.identifier));
     for (const { identifier, content } of pending) {
       const isUpcoming = upcomingIds.has(identifier);
       const isDelayed = delayed.has(identifier) && content.data?.fireAt === delayed.get(identifier);
       const isSummary = identifier === SUMMARY_ID && wantsSummary;
       if (!isUpcoming && !isDelayed && !isSummary) {
-        await Notifications.cancelScheduledNotificationAsync(identifier);
+        await step(
+          'Cancelar un aviso',
+          Notifications.cancelScheduledNotificationAsync(identifier),
+        );
       }
     }
 
     for (const { identifier, date, title, body, activity } of upcoming) {
-      await Notifications.scheduleNotificationAsync({
+      await step('Programar un recordatorio', Notifications.scheduleNotificationAsync({
         identifier,
         content: {
           title,
@@ -121,14 +163,14 @@ export function syncReminders(token: string): Promise<ReminderStatus> {
         trigger: {
           type: Notifications.SchedulableTriggerInputTypes.DATE,
           date,
-          channelId: CHANNEL_ID,
+          ...(channelId ? { channelId } : {}),
         },
-      });
+      }));
     }
 
     // Si ya está programado se deja como está: reprogramarlo podría saltar la entrega de hoy.
     if (wantsSummary && !pending.some((request) => request.identifier === SUMMARY_ID)) {
-      await Notifications.scheduleNotificationAsync({
+      await step('Programar el resumen semanal', Notifications.scheduleNotificationAsync({
         identifier: SUMMARY_ID,
         content: {
           title: 'Tu resumen semanal está listo',
@@ -141,9 +183,9 @@ export function syncReminders(token: string): Promise<ReminderStatus> {
           weekday: 1,
           hour: 18,
           minute: 0,
-          channelId: CHANNEL_ID,
+          ...(channelId ? { channelId } : {}),
         },
-      });
+      }));
     }
 
     return { state: 'scheduled', activityReminders: upcoming.length, weeklySummary: wantsSummary };
