@@ -3,6 +3,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import {
   Alert,
+  Linking,
   ScrollView,
   StyleSheet,
   Switch,
@@ -19,6 +20,7 @@ import {
   getUserPreferences,
   updateUserPreferences,
 } from '@/services/api/users';
+import { cancelReminders, ReminderStatus, syncReminders } from '@/services/reminders';
 
 const REMINDER_OPTIONS = [15, 30, 60, 120];
 
@@ -30,6 +32,18 @@ export default function PreferencesScreen() {
   const [delayAlertsEnabled, setDelayAlertsEnabled] = useState(true);
   const [periodicSummaryEnabled, setPeriodicSummaryEnabled] = useState(true);
   const [reminderMinutes, setReminderMinutes] = useState(30);
+  const [reminderStatus, setReminderStatus] = useState<ReminderStatus | null>(null);
+
+  // Programa los avisos con las preferencias guardadas y muestra el resultado.
+  const refreshReminders = useCallback(async () => {
+    if (!token) return;
+    try {
+      setReminderStatus(await syncReminders(token));
+    } catch (error) {
+      console.warn('No se pudieron programar los recordatorios:', error);
+      setReminderStatus(null);
+    }
+  }, [token]);
 
   useFocusEffect(
     useCallback(() => {
@@ -54,10 +68,12 @@ export default function PreferencesScreen() {
         })
         .catch(() => {});
 
+      refreshReminders();
+
       return () => {
         active = false;
       };
-    }, [token]),
+    }, [token, refreshReminders]),
   );
 
   const handleToggleReminders = async (val: boolean) => {
@@ -66,6 +82,7 @@ export default function PreferencesScreen() {
     if (!token) return;
     try {
       await updateUserPreferences(token, { reminders_enabled: val });
+      await refreshReminders();
     } catch {
       setRemindersEnabled(prev);
     }
@@ -88,6 +105,7 @@ export default function PreferencesScreen() {
     if (!token) return;
     try {
       await updateUserPreferences(token, { periodic_summary_enabled: val });
+      await refreshReminders();
     } catch {
       setPeriodicSummaryEnabled(prev);
     }
@@ -106,6 +124,7 @@ export default function PreferencesScreen() {
       await updateUserPreferences(token, {
         reminder_minutes_before: nextMinutes,
       });
+      await refreshReminders();
     } catch {
       setReminderMinutes(prevMinutes);
     }
@@ -120,7 +139,17 @@ export default function PreferencesScreen() {
     .toUpperCase()
     .slice(0, 2);
 
+  const reminderNotice =
+    reminderStatus?.state === 'denied'
+      ? 'Las notificaciones están bloqueadas. Toca aquí para activarlas en los ajustes del celular.'
+      : reminderStatus?.state === 'unsupported'
+      ? 'Los avisos solo funcionan en la app del celular, no en el navegador.'
+      : reminderStatus && remindersEnabled
+      ? `Recordatorios programados para los próximos 14 días: ${reminderStatus.activityReminders}`
+      : null;
+
   const handleLogout = async () => {
+    await cancelReminders().catch(() => {});
     if (token) {
       try {
         await logoutUser(token);
@@ -192,7 +221,7 @@ export default function PreferencesScreen() {
           <View style={styles.preferenceItem}>
             <View style={{ flex: 1, paddingRight: 10 }}>
               <Text style={styles.preferenceTitle}>Resumen semanal</Text>
-              <Text style={styles.preferenceSubtitle}>Cada domingo por la tarde</Text>
+              <Text style={styles.preferenceSubtitle}>Aviso cada domingo a las 18:00</Text>
             </View>
             <Switch
               value={periodicSummaryEnabled}
@@ -209,14 +238,31 @@ export default function PreferencesScreen() {
             onPress={handleCycleReminderMinutes}
           >
             <View style={{ flex: 1 }}>
-              <Text style={styles.preferenceTitle}>Hora de recordatorio</Text>
-              <Text style={styles.preferenceSubtitle}>Toca para cambiar anticipación</Text>
+              <Text style={styles.preferenceTitle}>Anticipación del recordatorio</Text>
+              <Text style={styles.preferenceSubtitle}>Toca para cambiar</Text>
             </View>
             <View style={styles.rowValueContainer}>
-              <Text style={styles.valueText}>{reminderMinutes} min</Text>
+              <Text style={styles.valueText}>{reminderMinutes} min antes</Text>
               <Feather name="chevron-right" size={16} color="#627D98" />
             </View>
           </TouchableOpacity>
+
+          {reminderNotice ? (
+            <TouchableOpacity
+              disabled={reminderStatus?.state !== 'denied'}
+              onPress={() => Linking.openSettings()}
+              activeOpacity={0.7}
+            >
+              <Text
+                style={[
+                  styles.reminderNotice,
+                  reminderStatus?.state === 'denied' && styles.reminderNoticeWarning,
+                ]}
+              >
+                {reminderNotice}
+              </Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
 
         {/* Sección CUENTA */}
@@ -393,6 +439,15 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     color: '#174A62',
+  },
+  reminderNotice: {
+    fontSize: 11,
+    color: '#627D98',
+    lineHeight: 16,
+  },
+  reminderNoticeWarning: {
+    color: '#C53030',
+    fontWeight: '700',
   },
   menuRowButton: {
     flexDirection: 'row',

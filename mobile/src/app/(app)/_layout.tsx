@@ -1,9 +1,11 @@
 import { Redirect, Stack } from 'expo-router';
 import { ActivityIndicator, View } from 'react-native';
 import { useAuth } from '@/contexts/auth-context';
+import { useReminders } from '@/hooks/use-reminders';
 
 export default function AppLayout() {
   const { token } = useAuth();
+  useReminders(token);
 
   // Si no hay token, redirigimos al login de forma limpia
   if (!token) {
