@@ -9,7 +9,7 @@ export function ScheduleFreeTimeCard({ freeTimeStr }: ScheduleFreeTimeCardProps)
     <View style={styles.freeTimeCard}>
       <Text style={styles.freeTimeTitle}>{freeTimeStr}</Text>
       <Text style={styles.freeTimeSubtitle}>
-        Tiempo libre calculado con tus horarios y actividades de esta semana.
+        Tiempo libre de esta semana, contando las actividades de todos tus objetivos activos.
       </Text>
     </View>
   );

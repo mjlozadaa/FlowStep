@@ -25,6 +25,18 @@ describe('AiService', () => {
     expect(service).toBeDefined();
   });
 
+  it('should classify quiz questions with the goal topic names (HU-41)', async () => {
+    const callGemini = jest.spyOn(service as any, 'callGeminiJson').mockResolvedValue([
+      { id: 1, category: 'estructuras de control ', question: 'Uno', options: [] },
+      { id: 2, category: 'Otro asunto', question: 'Dos', options: [] },
+    ]);
+
+    const quiz = await service.generateEvaluationQuiz(1, 'Python', [], undefined, ['Estructuras de Control']);
+
+    expect(quiz.map((q) => q.category)).toEqual(['Estructuras de Control', 'Otro asunto']);
+    expect(callGemini.mock.calls[0][0]).toContain('["Estructuras de Control"]');
+  });
+
   it('should calculate quiz scores from selected options, not client grading flags', () => {
     const questions = [
       {

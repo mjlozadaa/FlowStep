@@ -23,6 +23,7 @@ import {
   getAvailability,
   getWeeklyAvailabilityMinutes,
 } from '@/services/api/availability';
+import { getCalendarData } from '@/services/api/calendar';
 import {
   getGoalById,
   getUserGoals,
@@ -185,10 +186,28 @@ export default function ScheduleScreen() {
               ? '—'
               : `${Math.floor(plannedMinutes / 60)} h ${plannedMinutes % 60} min`,
           );
+          // El tiempo libre descuenta lo planificado en todos los objetivos no pausados,
+          // no solo en el que se está mostrando.
+          const lastDay = new Date(weekStart);
+          lastDay.setDate(lastDay.getDate() + 6);
+          const toDay = (date: Date) =>
+            `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+          const allGoalsMinutes = await getCalendarData(token, {
+            startDate: toDay(weekStart),
+            endDate: toDay(lastDay),
+          })
+            .then(({ activities }) => {
+              const counted = activities.filter((activity) => activity.goal_status !== 'paused');
+              return counted.every((activity) => typeof activity.estimated_minutes === 'number')
+                ? counted.reduce((total, activity) => total + (activity.estimated_minutes ?? 0), 0)
+                : null;
+            })
+            .catch(() => null);
+          if (!isMounted) return;
           const freeMinutes =
-            plannedMinutes === null
+            allGoalsMinutes === null
               ? null
-              : Math.max(0, weeklyAvailableMinutes - plannedMinutes);
+              : Math.max(0, weeklyAvailableMinutes - allGoalsMinutes);
           setFreeTimeStr(
             freeMinutes === null
               ? '—'

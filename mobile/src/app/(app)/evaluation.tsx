@@ -6,10 +6,10 @@ import {
   ActivityIndicator,
   Alert,
   BackHandler,
+  Image,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -22,7 +22,9 @@ import {
   addReinforcementActivity,
   checkEvaluationAnswer,
   EvaluationAnswerFeedback,
+  formatResourceMeta,
   getGoalEvaluation,
+  LearningVideo,
   QuizEvaluationResult,
   QuizQuestionItem,
   submitGoalEvaluation,
@@ -43,12 +45,16 @@ export default function EvaluationScreen() {
     readingContent?: string;
     practicalExample?: string;
     resourceKeyPoints?: string;
-    videoTimestamps?: string;
     practiceSteps?: string;
+    resourceVideo?: string;
+    activityId?: string;
+    activityTitle?: string;
     challengeTitle?: string;
   }>();
   const goalIdNum = params.goalId ? Number(params.goalId) : 1;
   const hasResourceInfo = Boolean(params.resourceTitle || params.resourceId);
+  // Desde una actividad, el cuestionario trata solo de su tema.
+  const activityIdNum = params.activityId ? Number(params.activityId) : undefined;
 
   const [showResourceIntro, setShowResourceIntro] = useState<boolean>(hasResourceInfo);
   const [loading, setLoading] = useState<boolean>(true);
@@ -79,6 +85,7 @@ export default function EvaluationScreen() {
   const resourceDuration = params.resourceDuration || '5 min';
   const resourceBadge = params.resourceBadge || 'Esencial';
   const resourceSummary = params.resourceSummary || '';
+  const quizSubject = params.activityTitle || resourceTitle;
   const readingContent =
     params.readingContent ||
     `📖 1. Fundamentos y Principios Clave\nComprender los principios conceptuales y el contexto operativo de "${resourceTitle}" es indispensable para avanzar con solvencia en tu objetivo "${params.goalTitle || 'de aprendizaje'}". Al abordar este conocimiento, la clave reside en entender la arquitectura conceptual: qué problema resuelve, cómo se organiza y qué papel juega dentro de la ejecución general.\n\n🛠️ 2. Flujo de Trabajo y Buenas Prácticas\nPara asimilar este contenido sin abrumarte, adopta un enfoque iterativo: primero analiza el modelo conceptual y familiarízate con la terminología clave; luego, asocia cada concepto con un ejemplo tangible. Trabajar con pequeños bloques verificables previene bloqueos cognitivos y consolida la retención a largo plazo.\n\n⚠️ 3. Errores Frecuentes y Cómo Prevenirlos\nEl error más habitual es memorizar definiciones superficiales sin comprender su aplicación operativa o saltarse los fundamentos para ir directamente a casos complejos. Si experimentas fricción, descompón el tema en partes elementales y valida cada paso antes de continuar.`;
@@ -86,10 +93,6 @@ export default function EvaluationScreen() {
     params.practicalExample ||
     `Por ejemplo, al abordar "${resourceCategory}", estructurar primero tus materiales y revisar los requerimientos te ahorra hasta un 40% del tiempo de ejecución posterior.`;
   const challengeTitle = params.challengeTitle || `Reto práctico: ${resourceTitle}`;
-
-  const [practiceNotes, setPracticeNotes] = useState('');
-  const [practicePerception, setPracticePerception] = useState<'easy' | 'good' | 'hard'>('good');
-  const [completedPracticeSteps, setCompletedPracticeSteps] = useState<number[]>([0]);
 
   let keyPoints: string[] = [];
   if (params.resourceKeyPoints) {
@@ -108,20 +111,12 @@ export default function EvaluationScreen() {
     ];
   }
 
-  let videoTimestamps: { time: string; title: string }[] = [];
-  if (params.videoTimestamps) {
+  let video: LearningVideo | undefined;
+  if (params.resourceVideo) {
     try {
-      const parsed = JSON.parse(params.videoTimestamps);
-      if (Array.isArray(parsed) && parsed.length > 0) videoTimestamps = parsed;
+      const parsed = JSON.parse(params.resourceVideo);
+      if (parsed?.url) video = parsed;
     } catch {}
-  }
-  if (videoTimestamps.length === 0) {
-    videoTimestamps = [
-      { time: '00:00', title: `Introducción a ${resourceCategory}` },
-      { time: '03:15', title: 'Demostración paso a paso' },
-      { time: '07:40', title: 'Casos reales y resolución guiada' },
-      { time: '11:20', title: 'Resumen final y conclusiones' },
-    ];
   }
 
   let practiceSteps: string[] = [];
@@ -150,7 +145,7 @@ export default function EvaluationScreen() {
       try {
         setLoading(true);
         setQuizError(null);
-        const res = await getGoalEvaluation(goalIdNum, token);
+        const res = await getGoalEvaluation(goalIdNum, token, activityIdNum);
         if (isMounted && res && res.length > 0) {
           setQuestions(res);
         } else if (isMounted) {
@@ -173,7 +168,7 @@ export default function EvaluationScreen() {
     return () => {
       isMounted = false;
     };
-  }, [goalIdNum, token, quizRequestVersion]);
+  }, [goalIdNum, activityIdNum, token, quizRequestVersion]);
 
   const currentQ = questions[currentIndex];
   const progressPercent = questions.length
@@ -274,12 +269,9 @@ export default function EvaluationScreen() {
     }
   };
 
-  const handleOpenVideo = async (specificQuery?: string) => {
+  const openInBrowser = async (url: string) => {
     try {
-      const q = encodeURIComponent(
-        specificQuery || `${resourceTitle} ${params.goalTitle || ''} tutorial`,
-      );
-      await openBrowserAsync(`https://www.youtube.com/results?search_query=${q}`, {
+      await openBrowserAsync(url, {
         presentationStyle: WebBrowserPresentationStyle.AUTOMATIC,
       });
     } catch (error) {
@@ -287,9 +279,26 @@ export default function EvaluationScreen() {
     }
   };
 
+  const handleSearchVideos = () => {
+    const subject = video ? resourceCategory : resourceTitle;
+    const q = encodeURIComponent(`${subject} ${params.goalTitle || ''} tutorial`);
+    return openInBrowser(`https://www.youtube.com/results?search_query=${q}`);
+  };
+
+  const handleOpenVideo = () => (video ? openInBrowser(video.url) : handleSearchVideos());
+
+  // Al salir se vuelve a la actividad de la que se vino; en otro caso, a Aprender.
+  const leaveEvaluation = useCallback(() => {
+    if (activityIdNum && router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/(tabs)/learning' as any);
+    }
+  }, [activityIdNum]);
+
   const handleBack = useCallback(() => {
     if (evaluationResult) {
-      router.replace('/(tabs)/learning' as any);
+      leaveEvaluation();
       return true;
     }
     if (!showResourceIntro && hasResourceInfo) {
@@ -305,7 +314,7 @@ export default function EvaluationScreen() {
           {
             text: 'Salir',
             style: 'destructive',
-            onPress: () => router.replace('/(tabs)/learning' as any),
+            onPress: leaveEvaluation,
           },
         ],
       );
@@ -317,7 +326,7 @@ export default function EvaluationScreen() {
       router.replace('/(tabs)/learning' as any);
     }
     return true;
-  }, [evaluationResult, showResourceIntro, hasResourceInfo, userAnswers.length]);
+  }, [evaluationResult, showResourceIntro, hasResourceInfo, userAnswers.length, leaveEvaluation]);
 
   useFocusEffect(
     useCallback(() => {
@@ -365,8 +374,8 @@ export default function EvaluationScreen() {
               </Text>
               <Text style={styles.resultsHeroDesc}>
                 {evaluationResult.percentage >= 80
-                  ? `Dominas los conocimientos esenciales sobre "${resourceTitle}". Estás preparado para continuar con las actividades de tu plan.`
-                  : `Has completado el cuestionario de "${resourceTitle}". Identificamos temas clave que te recomendamos reforzar.`}
+                  ? `Dominas los conocimientos esenciales sobre "${quizSubject}". Estás preparado para continuar con las actividades de tu plan.`
+                  : `Has completado el cuestionario de "${quizSubject}". Identificamos temas clave que te recomendamos reforzar.`}
               </Text>
             </View>
 
@@ -407,36 +416,19 @@ export default function EvaluationScreen() {
               </View>
             ) : null}
 
-            {/* HU-41: Detectar conocimientos por mejorar */}
+            {/* HU-41, HU-42: temas por mejorar y refuerzo, en una sola tarjeta */}
             {evaluationResult.weak_topics && evaluationResult.weak_topics.length > 0 ? (
               <View style={styles.weakTopicsCard}>
                 <View style={styles.weakTopicsHeader}>
                   <Feather name="alert-circle" size={18} color="#D97706" />
-                  <Text style={styles.weakTopicsTitle}>Temas detectados por mejorar</Text>
+                  <Text style={styles.weakTopicsTitle}>Temas por mejorar</Text>
                 </View>
-                <Text style={styles.weakTopicsDesc}>
-                  El sistema detectó que los siguientes conceptos presentan oportunidad de refuerzo:
-                </Text>
                 {evaluationResult.weak_topics.map((topic, idx) => (
                   <View key={idx} style={styles.weakTopicRow}>
                     <View style={styles.weakTopicDot} />
                     <Text style={styles.weakTopicName}>{topic}</Text>
                   </View>
                 ))}
-              </View>
-            ) : null}
-
-            {/* HU-42: Agregar aprendizaje de refuerzo */}
-            {evaluationResult.weak_topics && evaluationResult.weak_topics.length > 0 ? (
-              <View style={styles.reinforcementCard}>
-                <View style={styles.reinforcementHeader}>
-                  <Feather name="book-open" size={18} color="#174A62" />
-                  <Text style={styles.reinforcementTitle}>Refuerzo adaptativo recomendado</Text>
-                </View>
-                <Text style={styles.reinforcementDesc}>
-                  La IA propone añadir una sesión de aprendizaje focalizada en &quot;
-                  {evaluationResult.weak_topics[0]}&quot;.
-                </Text>
 
                 {reinforcementAdded ? (
                   <View style={styles.reinforcementSuccessBox}>
@@ -446,23 +438,30 @@ export default function EvaluationScreen() {
                     </Text>
                   </View>
                 ) : (
-                  <TouchableOpacity
-                    style={styles.addReinforcementBtn}
-                    onPress={handleAddReinforcement}
-                    disabled={addingReinforcement}
-                    activeOpacity={0.85}
-                  >
-                    {addingReinforcement ? (
-                      <ActivityIndicator size="small" color="#FFFFFF" />
-                    ) : (
-                      <>
-                        <Feather name="plus-circle" size={18} color="#FFFFFF" style={{ marginRight: 8 }} />
-                        <Text style={styles.addReinforcementBtnText}>
-                          Añadir actividad de refuerzo al plan
-                        </Text>
-                      </>
-                    )}
-                  </TouchableOpacity>
+                  <>
+                    {evaluationResult.weak_topics.length > 1 ? (
+                      <Text style={styles.weakTopicsDesc}>
+                        El refuerzo se enfocará en &quot;{evaluationResult.weak_topics[0]}&quot;.
+                      </Text>
+                    ) : null}
+                    <TouchableOpacity
+                      style={styles.addReinforcementBtn}
+                      onPress={handleAddReinforcement}
+                      disabled={addingReinforcement}
+                      activeOpacity={0.85}
+                    >
+                      {addingReinforcement ? (
+                        <ActivityIndicator size="small" color="#FFFFFF" />
+                      ) : (
+                        <>
+                          <Feather name="plus-circle" size={18} color="#FFFFFF" style={{ marginRight: 8 }} />
+                          <Text style={styles.addReinforcementBtnText}>
+                            Añadir actividad de refuerzo al plan
+                          </Text>
+                        </>
+                      )}
+                    </TouchableOpacity>
+                  </>
                 )}
               </View>
             ) : null}
@@ -509,7 +508,7 @@ export default function EvaluationScreen() {
                     color="#174A62"
                   />
                   <Text style={styles.resourceTypeTagText}>
-                    {resourceType} · {resourceDuration}
+                    {formatResourceMeta({ type: resourceType, duration: resourceDuration, video })}
                   </Text>
                 </View>
                 {resourceBadge ? (
@@ -526,17 +525,6 @@ export default function EvaluationScreen() {
             {/* Contenido formativo adaptado al tipo de recurso */}
             {resourceType === 'LECTURA' && (
               <View style={styles.resourceContentCard}>
-                <View style={styles.contentHeaderRow}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <Feather name="book-open" size={18} color="#174A62" />
-                    <Text style={styles.contentSectionTitle}>Artículo formativo de lectura</Text>
-                  </View>
-                  <View style={styles.miniDurationBadge}>
-                    <Feather name="clock" size={12} color="#174A62" />
-                    <Text style={styles.miniDurationText}>{resourceDuration}</Text>
-                  </View>
-                </View>
-
                 {/* Resumen pedagógico inicial */}
                 <View style={styles.readingIntroCard}>
                   <Text style={styles.readingIntroLabel}>PROPÓSITO DE LA LECTURA</Text>
@@ -548,7 +536,6 @@ export default function EvaluationScreen() {
 
                 {/* Texto completo y desarrollado del artículo de lectura */}
                 <View style={styles.articleBodyContainer}>
-                  <Text style={styles.articleSectionSubtitle}>Contenido completo del tema</Text>
                   {readingContent.split('\n\n').map((paragraph, pIdx) => (
                     <Text key={pIdx} style={styles.articleParagraph}>
                       {paragraph.trim()}
@@ -584,58 +571,75 @@ export default function EvaluationScreen() {
               <View style={styles.resourceContentCard}>
                 <View style={styles.contentHeaderRow}>
                   <Feather name="play-circle" size={18} color="#174A62" />
-                  <Text style={styles.contentSectionTitle}>Tutorial en vídeo guiado</Text>
+                  <Text style={styles.contentSectionTitle}>
+                    {video ? 'Video recomendado' : 'Videos sobre este tema'}
+                  </Text>
                 </View>
 
-                {/* Banner Interactivo de Video con Botón de Reproducción Real */}
+                {/* Con video asignado se abre ese video; si no, una búsqueda en YouTube */}
                 <View style={styles.videoPlayerBox}>
                   <View style={styles.videoThumbnailCard}>
+                    {video?.thumbnail_url ? (
+                      <Image
+                        source={{ uri: video.thumbnail_url }}
+                        style={styles.videoThumbnailImage}
+                        resizeMode="cover"
+                      />
+                    ) : null}
                     <TouchableOpacity
                       style={styles.videoPlayCircleLarge}
                       activeOpacity={0.85}
-                      onPress={() => handleOpenVideo()}
+                      onPress={handleOpenVideo}
+                      accessibilityLabel={video ? `Ver ${video.title}` : 'Buscar videos'}
                     >
-                      <Feather name="play" size={32} color="#FFFFFF" style={{ marginLeft: 4 }} />
+                      <Feather name={video ? 'play' : 'search'} size={28} color="#FFFFFF" />
                     </TouchableOpacity>
-                    <View style={styles.videoDurationBadge}>
-                      <Feather name="clock" size={12} color="#FFFFFF" style={{ marginRight: 4 }} />
-                      <Text style={styles.videoDurationBadgeText}>{resourceDuration}</Text>
-                    </View>
+                    {video ? (
+                      <View style={styles.videoDurationBadge}>
+                        <Text style={styles.videoDurationBadgeText}>{video.duration_text}</Text>
+                      </View>
+                    ) : null}
                   </View>
 
                   <TouchableOpacity
                     style={styles.openRealVideoButton}
                     activeOpacity={0.85}
-                    onPress={() => handleOpenVideo()}
+                    onPress={handleOpenVideo}
                   >
                     <Feather name="play" size={18} color="#FFFFFF" style={{ marginRight: 8 }} />
-                    <Text style={styles.openRealVideoButtonText}>Ver video tutorial en YouTube</Text>
+                    <Text style={styles.openRealVideoButtonText}>
+                      {video ? 'Ver video en YouTube' : 'Buscar videos en YouTube'}
+                    </Text>
                     <Feather name="external-link" size={14} color="#90C2DE" style={{ marginLeft: 8 }} />
                   </TouchableOpacity>
                 </View>
 
+                {video ? (
+                  <View style={styles.videoInfoRow}>
+                    <Text style={styles.videoChannelText}>Canal: {video.channel}</Text>
+                    <TouchableOpacity onPress={handleSearchVideos} activeOpacity={0.7}>
+                      <Text style={styles.videoSearchLink}>Buscar otros videos</Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : null}
+
                 <Text style={styles.contentSummaryText}>
                   {resourceSummary ||
-                    `Explicación audiovisual guiada paso a paso sobre "${resourceTitle}".`}
+                    `Encuentra explicaciones en video sobre "${resourceTitle}" y elige la que mejor se adapte a ti.`}
                 </Text>
 
-                {/* Índice interactivo de capítulos del vídeo */}
-                <View style={styles.timestampsBox}>
-                  <Text style={styles.timestampsHeader}>Capítulos y marcas de tiempo del vídeo:</Text>
-                  {videoTimestamps.map((ts, idx) => (
-                    <TouchableOpacity
-                      key={idx}
-                      style={styles.timestampItem}
-                      activeOpacity={0.7}
-                      onPress={() => handleOpenVideo(`${resourceTitle} ${ts.title}`)}
-                    >
-                      <View style={styles.timestampBadge}>
-                        <Feather name="play" size={10} color="#174A62" />
-                        <Text style={styles.timestampBadgeText}>{ts.time}</Text>
+                {/* Guía para elegir el video */}
+                <View style={styles.keyPointsContainer}>
+                  <Text style={styles.keyPointsTitle}>
+                    {video ? 'Mientras lo ves, fíjate en:' : 'Elige un video que explique:'}
+                  </Text>
+                  {keyPoints.map((pt, idx) => (
+                    <View key={idx} style={styles.keyPointRow}>
+                      <View style={styles.bulletCheck}>
+                        <Feather name="check" size={12} color="#174A62" />
                       </View>
-                      <Text style={styles.timestampTitle}>{ts.title}</Text>
-                      <Feather name="external-link" size={12} color="#94A3B8" />
-                    </TouchableOpacity>
+                      <Text style={styles.keyPointText}>{pt}</Text>
+                    </View>
                   ))}
                 </View>
               </View>
@@ -657,108 +661,23 @@ export default function EvaluationScreen() {
                   </Text>
                 </View>
 
-                {/* Checklist de pasos interactivos con contador de progreso */}
+                {/* Pasos como guía: la app no guarda avances de la práctica */}
                 <View style={styles.practiceStepsBox}>
-                  <View style={styles.practiceStepsHeaderRow}>
-                    <Text style={styles.practiceStepsTitle}>Pasos del ejercicio:</Text>
-                    <Text style={styles.practiceStepsCount}>
-                      {completedPracticeSteps.length} de {practiceSteps.length} listos
-                    </Text>
-                  </View>
-
-                  {practiceSteps.map((step, idx) => {
-                    const isChecked = completedPracticeSteps.includes(idx);
-                    return (
-                      <TouchableOpacity
-                        key={idx}
-                        style={[styles.practiceStepItem, isChecked && styles.practiceStepItemChecked]}
-                        activeOpacity={0.8}
-                        onPress={() => {
-                          if (isChecked) {
-                            setCompletedPracticeSteps((prev) => prev.filter((i) => i !== idx));
-                          } else {
-                            setCompletedPracticeSteps((prev) => [...prev, idx]);
-                          }
-                        }}
-                      >
-                        <View style={[styles.practiceCheckbox, isChecked && styles.practiceCheckboxChecked]}>
-                          {isChecked && <Feather name="check" size={13} color="#FFFFFF" />}
-                        </View>
-                        <Text style={[styles.practiceStepText, isChecked && styles.practiceStepTextChecked]}>
-                          <Text style={{ fontWeight: '700' }}>Paso {idx + 1}: </Text>
-                          {step}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-
-                {/* Registro de Resultados y Notas de la Práctica (Cumple HU-39) */}
-                <View style={styles.practiceNotesContainer}>
-                  <Text style={styles.practiceNotesLabel}>
-                    Registro de tus resultados o reflexiones (HU-39):
-                  </Text>
-                  <TextInput
-                    style={styles.practiceNotesInput}
-                    placeholder="Anota aquí qué lograste, qué aprendiste o cualquier conclusión de tu práctica..."
-                    placeholderTextColor="#94A3B8"
-                    value={practiceNotes}
-                    onChangeText={setPracticeNotes}
-                    multiline
-                    numberOfLines={3}
-                  />
-
-                  <Text style={styles.practicePerceptionLabel}>¿Cómo sentiste la dificultad del reto?</Text>
-                  <View style={styles.perceptionRow}>
-                    {[
-                      { key: 'easy', label: 'Fácil' },
-                      { key: 'good', label: 'Adecuado' },
-                      { key: 'hard', label: 'Desafiante' },
-                    ].map((item) => (
-                      <TouchableOpacity
-                        key={item.key}
-                        style={[
-                          styles.perceptionBtn,
-                          practicePerception === item.key && styles.perceptionBtnActive,
-                        ]}
-                        onPress={() => setPracticePerception(item.key as any)}
-                        activeOpacity={0.8}
-                      >
-                        <Text
-                          style={[
-                            styles.perceptionBtnText,
-                            practicePerception === item.key && styles.perceptionBtnTextActive,
-                          ]}
-                        >
-                          {item.label}
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
+                  <Text style={styles.practiceStepsTitle}>Pasos del ejercicio:</Text>
+                  {practiceSteps.map((step, idx) => (
+                    <View key={idx} style={styles.practiceStepItem}>
+                      <View style={styles.practiceStepNumber}>
+                        <Text style={styles.practiceStepNumberText}>{idx + 1}</Text>
+                      </View>
+                      {/* Algunos pasos ya vienen numerados como "Paso 1:" */}
+                      <Text style={styles.practiceStepText}>
+                        {step.replace(/^paso\s*\d+\s*[:.\-]\s*/i, '')}
+                      </Text>
+                    </View>
+                  ))}
                 </View>
               </View>
             )}
-
-            {/* Tarjeta explicativa sobre la evaluación posterior */}
-            <View style={styles.evalPromptCard}>
-              <Feather name="help-circle" size={20} color="#174A62" />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.evalPromptTitle}>
-                  {resourceType === 'LECTURA'
-                    ? 'Comprobación de lectura'
-                    : resourceType === 'VÍDEO'
-                    ? 'Comprobación del vídeo'
-                    : 'Validación del taller práctico'}
-                </Text>
-                <Text style={styles.evalPromptDesc}>
-                  {resourceType === 'LECTURA'
-                    ? 'Pon a prueba tu retención de lo leído con preguntas diagnósticas adaptativas y refuerzo con IA.'
-                    : resourceType === 'VÍDEO'
-                    ? 'Verifica los conceptos vistos en el tutorial con preguntas diagnósticas adaptativas.'
-                    : 'Comprueba los conocimientos operativos adquiridos con preguntas diagnósticas adaptativas.'}
-                </Text>
-              </View>
-            </View>
 
             {/* Botón para iniciar la evaluación */}
             <TouchableOpacity
@@ -1286,11 +1205,6 @@ const styles = StyleSheet.create({
     borderLeftWidth: 3,
     borderLeftColor: '#174A62',
   },
-  articleSectionSubtitle: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: '#174A62',
-  },
   articleSectionBody: {
     fontSize: 12,
     color: '#4A5568',
@@ -1326,13 +1240,16 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.3,
     elevation: 4,
   },
+  videoThumbnailImage: {
+    position: 'absolute',
+    width: '100%',
+    height: '100%',
+  },
   videoDurationBadge: {
     position: 'absolute',
     bottom: 10,
     right: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(0,0,0,0.7)',
+    backgroundColor: 'rgba(0,0,0,0.75)',
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,
@@ -1341,6 +1258,25 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
     color: '#FFFFFF',
+  },
+  videoInfoRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  videoChannelText: {
+    flexShrink: 1,
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#627D98',
+  },
+  videoSearchLink: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#174A62',
+    textDecorationLine: 'underline',
   },
   openRealVideoButton: {
     backgroundColor: '#C53030',
@@ -1355,49 +1291,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '800',
     letterSpacing: 0.2,
-  },
-  timestampsBox: {
-    backgroundColor: '#F8FAFC',
-    borderRadius: 14,
-    padding: 14,
-    gap: 8,
-    borderWidth: 1,
-    borderColor: '#EDF2F7',
-  },
-  timestampsHeader: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#174A62',
-    letterSpacing: 0.5,
-    textTransform: 'uppercase',
-  },
-  timestampItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingVertical: 6,
-    paddingHorizontal: 8,
-    borderRadius: 8,
-  },
-  timestampBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#E2E8F0',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  timestampBadgeText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: '#174A62',
-  },
-  timestampTitle: {
-    fontSize: 12,
-    color: '#4A5568',
-    fontWeight: '600',
-    flex: 1,
   },
   challengeHeroBox: {
     backgroundColor: '#F0FDF4',
@@ -1431,11 +1324,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#EDF2F7',
   },
-  practiceStepsHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
   practiceStepsTitle: {
     fontSize: 11,
     fontWeight: '800',
@@ -1443,33 +1331,24 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
     textTransform: 'uppercase',
   },
-  practiceStepsCount: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#2F855A',
-  },
   practiceStepItem: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     gap: 10,
     paddingVertical: 6,
   },
-  practiceStepItemChecked: {
-    opacity: 0.7,
-  },
-  practiceCheckbox: {
+  practiceStepNumber: {
     width: 22,
     height: 22,
-    borderRadius: 6,
-    borderWidth: 1.5,
-    borderColor: '#94A3B8',
+    borderRadius: 11,
+    backgroundColor: '#E6F4EC',
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
   },
-  practiceCheckboxChecked: {
-    backgroundColor: '#2F855A',
-    borderColor: '#2F855A',
+  practiceStepNumberText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#2F855A',
   },
   practiceStepText: {
     fontSize: 12,
@@ -1477,68 +1356,6 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     flex: 1,
     lineHeight: 18,
-  },
-  practiceStepTextChecked: {
-    textDecorationLine: 'line-through',
-    color: '#64748B',
-  },
-  practiceNotesContainer: {
-    backgroundColor: '#F8FAFC',
-    borderRadius: 14,
-    padding: 14,
-    gap: 10,
-    borderWidth: 1,
-    borderColor: '#EDF2F7',
-  },
-  practiceNotesLabel: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#174A62',
-    letterSpacing: 0.5,
-    textTransform: 'uppercase',
-  },
-  practiceNotesInput: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#CBD5E1',
-    padding: 10,
-    fontSize: 12,
-    color: '#0F2C40',
-    minHeight: 60,
-    textAlignVertical: 'top',
-  },
-  practicePerceptionLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#627D98',
-    marginTop: 2,
-  },
-  perceptionRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  perceptionBtn: {
-    flex: 1,
-    paddingVertical: 8,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#CBD5E1',
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  perceptionBtnActive: {
-    backgroundColor: '#174A62',
-    borderColor: '#174A62',
-  },
-  perceptionBtnText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#627D98',
-  },
-  perceptionBtnTextActive: {
-    color: '#FFFFFF',
   },
   resultsContainer: {
     gap: 16,
@@ -1626,33 +1443,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     color: '#92400E',
-  },
-  reinforcementCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 18,
-    padding: 16,
-    gap: 10,
-    borderWidth: 1,
-    borderColor: '#CBD5E1',
-    shadowColor: '#174A62',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    elevation: 2,
-  },
-  reinforcementHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  reinforcementTitle: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: '#174A62',
-  },
-  reinforcementDesc: {
-    fontSize: 12,
-    color: '#4A5568',
-    lineHeight: 17,
   },
   reinforcementSuccessBox: {
     flexDirection: 'row',
@@ -1751,27 +1541,6 @@ const styles = StyleSheet.create({
     flex: 1,
     lineHeight: 18,
   },
-  evalPromptCard: {
-    backgroundColor: '#EBF5FB',
-    borderRadius: 16,
-    padding: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    borderWidth: 1,
-    borderColor: '#D8ECF8',
-  },
-  evalPromptTitle: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: '#174A62',
-  },
-  evalPromptDesc: {
-    fontSize: 11,
-    color: '#627D98',
-    marginTop: 2,
-    lineHeight: 16,
-  },
   startQuizButton: {
     backgroundColor: '#174A62',
     borderRadius: 18,
@@ -1789,20 +1558,6 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 15,
     fontWeight: '800',
-  },
-  miniDurationBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#EBF5FB',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
-  },
-  miniDurationText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#174A62',
   },
   readingIntroCard: {
     backgroundColor: '#F8FAFC',

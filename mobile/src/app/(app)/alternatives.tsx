@@ -24,6 +24,12 @@ import {
 
 type ProposalType = 'balanced' | 'learning' | 'time';
 
+const BADGES = {
+  balanced: { label: 'RECOMENDADA', box: 'badgeRecommended', text: 'badgeRecommendedText' },
+  learning: { label: 'MÁS APOYO', box: 'badgeSupport', text: 'badgeSupportText' },
+  time: { label: 'MÁS PLAZO', box: 'badgeLight', text: 'badgeLightText' },
+} as const;
+
 export default function AlternativesScreen() {
   const { token } = useAuth();
   const params = useLocalSearchParams<{ goalId?: string }>();
@@ -31,6 +37,7 @@ export default function AlternativesScreen() {
   const [loading, setLoading] = useState<boolean>(true);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [alternativesData, setAlternativesData] = useState<ReplanAlternativesResponse | null>(null);
+  const [requestVersion, setRequestVersion] = useState(0);
 
   const goalIdNum = params.goalId ? Number(params.goalId) : 1;
 
@@ -46,12 +53,6 @@ export default function AlternativesScreen() {
         const res = await getReplanAlternatives(goalIdNum, token);
         if (isMounted && res) {
           setAlternativesData(res);
-          const list = res.proposals ?? res.alternatives ?? [];
-          const recommendedItem = list.find((item) => item.recommended);
-          const recType = recommendedItem?.type ?? recommendedItem?.proposal_type;
-          if (recType === 'balanced' || recType === 'learning' || recType === 'time') {
-            setSelectedProposal(recType);
-          }
         }
       } catch (err) {
         console.warn('No se pudieron obtener alternativas del backend:', err);
@@ -64,7 +65,7 @@ export default function AlternativesScreen() {
     return () => {
       isMounted = false;
     };
-  }, [goalIdNum, token]);
+  }, [goalIdNum, token, requestVersion]);
 
   const handleApplyProposal = async () => {
     if (!token) {
@@ -132,17 +133,11 @@ export default function AlternativesScreen() {
     }
   };
 
-  const completedCount = alternativesData?.completed_count ?? 3;
-  const recordedHours = alternativesData?.recorded_hours ?? 3;
-  const progressPct = alternativesData?.progress_percentage ?? 25;
-
-  const proposalList = alternativesData?.proposals ?? alternativesData?.alternatives ?? [];
-  const findProposal = (kind: ProposalType) =>
-    proposalList.find((a) => (a.type ?? a.proposal_type) === kind);
-
-  const balancedAlt = findProposal('balanced');
-  const learningAlt = findProposal('learning');
-  const timeAlt = findProposal('time');
+  const completedCount = alternativesData?.completed_count ?? 0;
+  const completedHours = alternativesData?.completed_hours ?? 0;
+  const progressPct = Math.round(Number(alternativesData?.current_progress_percentage ?? 0));
+  const proposals = alternativesData?.proposals ?? [];
+  const selected = proposals.find((item) => item.type === selectedProposal);
 
   return (
     <Screen style={styles.screen}>
@@ -165,6 +160,17 @@ export default function AlternativesScreen() {
             <ActivityIndicator size="large" color="#174A62" />
             <Text style={styles.loadingText}>Calculando escenarios de ajuste adaptativo...</Text>
           </View>
+        ) : !proposals.length ? (
+          <View style={styles.loadingContainer}>
+            <Text style={styles.loadingText}>No se pudieron cargar las propuestas.</Text>
+            <TouchableOpacity
+              style={styles.secondaryButton}
+              activeOpacity={0.7}
+              onPress={() => setRequestVersion((version) => version + 1)}
+            >
+              <Text style={styles.secondaryButtonText}>Reintentar</Text>
+            </TouchableOpacity>
+          </View>
         ) : (
           <>
             {/* Título de la sección */}
@@ -182,179 +188,67 @@ export default function AlternativesScreen() {
               <View style={{ flex: 1 }}>
                 <Text style={styles.protectedTitle}>Tu trabajo está protegido</Text>
                 <Text style={styles.protectedDesc}>
-                  {completedCount} completadas · {recordedHours} h registradas · dificultades guardadas
+                  {completedCount} completadas · {completedHours} h de trabajo completado
                 </Text>
               </View>
             </View>
 
             {/* Opciones de Propuestas */}
             <View style={styles.proposalsList}>
-              {/* Opción 1: Equilibrada (Recomendada) */}
-              <TouchableOpacity
-                style={[
-                  styles.proposalCard,
-                  selectedProposal === 'balanced' && styles.proposalCardActive,
-                ]}
-                activeOpacity={0.85}
-                onPress={() => setSelectedProposal('balanced')}
-              >
-                <View style={styles.proposalHeaderRow}>
-                  <View style={styles.radioContainer}>
-                    <View style={[styles.radioOuter, selectedProposal === 'balanced' && styles.radioOuterActive]}>
-                      {selectedProposal === 'balanced' && <View style={styles.radioInner} />}
+              {proposals.map((proposal) => {
+                const isSelected = proposal.type === selectedProposal;
+                const badge = BADGES[proposal.type];
+                return (
+                  <TouchableOpacity
+                    key={proposal.type}
+                    style={[styles.proposalCard, isSelected && styles.proposalCardActive]}
+                    activeOpacity={0.85}
+                    onPress={() => setSelectedProposal(proposal.type)}
+                  >
+                    <View style={styles.proposalHeaderRow}>
+                      <View style={styles.radioContainer}>
+                        <View style={[styles.radioOuter, isSelected && styles.radioOuterActive]}>
+                          {isSelected && <View style={styles.radioInner} />}
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.proposalTypeLabel}>{proposal.type_label}</Text>
+                          <Text style={styles.proposalTitle}>{proposal.title}</Text>
+                        </View>
+                      </View>
+                      <View style={styles[badge.box]}>
+                        <Text style={styles[badge.text]}>{badge.label}</Text>
+                      </View>
                     </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.proposalTypeLabel}>
-                        {balancedAlt?.type_label || 'Equilibrada'}
-                      </Text>
-                      <Text style={styles.proposalTitle}>
-                        {balancedAlt?.title || balancedAlt?.tagline || 'Redistribuir esta semana'}
-                      </Text>
+
+                    <Text style={styles.proposalDesc}>{proposal.description}</Text>
+
+                    {proposal.stats_summary ? (
+                      <View style={styles.proposalStatsRow}>
+                        <View style={styles.miniTag}>
+                          <Text style={styles.miniTagText}>{proposal.stats_summary}</Text>
+                        </View>
+                      </View>
+                    ) : null}
+
+                    <View style={styles.proposalPillsRow}>
+                      {(proposal.pills ?? []).map((change, idx) => (
+                        <View key={idx} style={styles.actionPill}>
+                          <Text style={styles.actionPillText}>{change}</Text>
+                        </View>
+                      ))}
                     </View>
-                  </View>
-                  <View style={styles.badgeRecommended}>
-                    <Text style={styles.badgeRecommendedText}>RECOMENDADA</Text>
-                  </View>
-                </View>
-
-                <Text style={styles.proposalDesc}>
-                  {balancedAlt?.description || 'Mueve 2 actividades y mantiene la fecha límite.'}
-                </Text>
-
-                <View style={styles.proposalStatsRow}>
-                  <View style={styles.miniTag}>
-                    <Text style={styles.miniTagText}>
-                      {balancedAlt?.stats_summary || balancedAlt?.session_info || '3 sesiones · máx. 60 min'}
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={styles.proposalPillsRow}>
-                  {(balancedAlt?.pills || balancedAlt?.changes || ['Redistribuir próximas sesiones', 'Mantener fecha']).map((ch, idx) => (
-                    <View key={idx} style={styles.actionPill}>
-                      <Text style={styles.actionPillText}>{ch}</Text>
-                    </View>
-                  ))}
-                </View>
-              </TouchableOpacity>
-
-              {/* Opción 2: Más aprendizaje */}
-              <TouchableOpacity
-                style={[
-                  styles.proposalCard,
-                  selectedProposal === 'learning' && styles.proposalCardActive,
-                ]}
-                activeOpacity={0.85}
-                onPress={() => setSelectedProposal('learning')}
-              >
-                <View style={styles.proposalHeaderRow}>
-                  <View style={styles.radioContainer}>
-                    <View style={[styles.radioOuter, selectedProposal === 'learning' && styles.radioOuterActive]}>
-                      {selectedProposal === 'learning' && <View style={styles.radioInner} />}
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.proposalTypeLabel}>
-                        {learningAlt?.type_label || 'Más aprendizaje'}
-                      </Text>
-                      <Text style={styles.proposalTitle}>
-                        {learningAlt?.title || learningAlt?.tagline || 'Añadir refuerzo guiado'}
-                      </Text>
-                    </View>
-                  </View>
-                  <View style={styles.badgeSupport}>
-                    <Text style={styles.badgeSupportText}>MÁS APOYO</Text>
-                  </View>
-                </View>
-
-                <Text style={styles.proposalDesc}>
-                  {learningAlt?.description || 'Agrega 2 recursos y desplaza la práctica 3 días.'}
-                </Text>
-
-                <View style={styles.proposalStatsRow}>
-                  <View style={styles.miniTag}>
-                    <Text style={styles.miniTagText}>
-                      {learningAlt?.stats_summary || learningAlt?.session_info || '4 sesiones · Incluye refuerzo'}
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={styles.proposalPillsRow}>
-                  {(learningAlt?.pills || learningAlt?.changes || ['+ 2 recursos', 'Reforzar conceptos']).map((ch, idx) => (
-                    <View key={idx} style={styles.actionPill}>
-                      <Text style={styles.actionPillText}>{ch}</Text>
-                    </View>
-                  ))}
-                </View>
-              </TouchableOpacity>
-
-              {/* Opción 3: Más tiempo */}
-              <TouchableOpacity
-                style={[
-                  styles.proposalCard,
-                  selectedProposal === 'time' && styles.proposalCardActive,
-                ]}
-                activeOpacity={0.85}
-                onPress={() => setSelectedProposal('time')}
-              >
-                <View style={styles.proposalHeaderRow}>
-                  <View style={styles.radioContainer}>
-                    <View style={[styles.radioOuter, selectedProposal === 'time' && styles.radioOuterActive]}>
-                      {selectedProposal === 'time' && <View style={styles.radioInner} />}
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.proposalTypeLabel}>
-                        {timeAlt?.type_label || 'Más tiempo'}
-                      </Text>
-                      <Text style={styles.proposalTitle}>
-                        {timeAlt?.title || timeAlt?.tagline || 'Extender fecha límite'}
-                      </Text>
-                    </View>
-                  </View>
-                  <View style={styles.badgeLight}>
-                    <Text style={styles.badgeLightText}>MENOR CARGA</Text>
-                  </View>
-                </View>
-
-                <Text style={styles.proposalDesc}>
-                  {timeAlt?.description || 'Reduce la carga semanal y extiende el plazo 2 semanas.'}
-                </Text>
-
-                <View style={styles.proposalStatsRow}>
-                  <View style={styles.miniTag}>
-                    <Text style={styles.miniTagText}>
-                      {timeAlt?.stats_summary || timeAlt?.session_info || '2 sesiones · máx. 45 min'}
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={styles.proposalPillsRow}>
-                  {(timeAlt?.pills || timeAlt?.changes || ['Extensión +14 días', '- 1 sesión/sem']).map((ch, idx) => (
-                    <View key={idx} style={styles.actionPill}>
-                      <Text style={styles.actionPillText}>{ch}</Text>
-                    </View>
-                  ))}
-                </View>
-              </TouchableOpacity>
+                  </TouchableOpacity>
+                );
+              })}
             </View>
 
             {/* Caja de explicación de la opción seleccionada */}
-            <View style={styles.reasonBox}>
-              <Text style={styles.reasonCategory}>¿POR QUÉ ESTÁ OPCIÓN?</Text>
-              <Text style={styles.reasonText}>
-                {selectedProposal === 'balanced' &&
-                  (balancedAlt?.impact ||
-                    balancedAlt?.why_this_option ||
-                    'Aprovecha tu disponibilidad semanal para resolver el retraso sin cambiar la fecha límite.')}
-                {selectedProposal === 'learning' &&
-                  (learningAlt?.impact ||
-                    learningAlt?.why_this_option ||
-                    'Ideal si necesitas afianzar conceptos clave antes de avanzar con la programación.')}
-                {selectedProposal === 'time' &&
-                  (timeAlt?.impact ||
-                    timeAlt?.why_this_option ||
-                    'Distribuye mejor el esfuerzo diario si tienes una agenda apretada esta semana.')}
-              </Text>
-            </View>
+            {selected?.explanation ? (
+              <View style={styles.reasonBox}>
+                <Text style={styles.reasonCategory}>¿POR QUÉ ESTA OPCIÓN?</Text>
+                <Text style={styles.reasonText}>{selected.explanation}</Text>
+              </View>
+            ) : null}
 
             {/* Botón principal: Aplicar propuesta */}
             <TouchableOpacity

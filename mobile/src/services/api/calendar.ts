@@ -12,6 +12,8 @@ export interface CalendarActivityItem {
   activity_id: number;
   goal_id: number;
   goal_title: string;
+  goal_status?: string;
+  stage_id?: number;
   stage_title?: string;
   title: string;
   description?: string | null;

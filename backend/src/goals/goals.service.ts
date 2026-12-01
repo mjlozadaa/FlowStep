@@ -26,6 +26,7 @@ import { SubmitEvaluationDto } from './dto/submit-evaluation.dto';
 import { CheckEvaluationAnswerDto } from './dto/check-evaluation-answer.dto';
 import { AddReinforcementDto } from './dto/add-reinforcement.dto';
 import { LearningStoreService, ReplanProposalPlan } from '../learning/learning-store.service';
+import { VideoService } from '../learning/video.service';
 import {
   RecommendationDiagnostic,
   ReplanAlternativesResponse,
@@ -76,6 +77,8 @@ export class GoalsService {
     private dataSource: DataSource,
     // Persistencia del Sprint 5. Opcional: sin ella se responde como antes (solo IA).
     @Optional() private learningStore?: LearningStoreService,
+    // Video real de YouTube para los recursos de video. Opcional por la misma razón.
+    @Optional() private videoService?: VideoService,
   ) {}
 
   private calculateSequentialDates(
@@ -506,6 +509,24 @@ export class GoalsService {
       (acc: number, row: any) => acc + (Number(row.minutes_spent) || 0),
       0,
     );
+
+    // HU-19, HU-21: una actividad con un incumplimiento registrado que sigue sin
+    // completarse cuenta como "no completada" y deja de contar como pendiente.
+    const missedRows = await this.goalsRepository.query(
+      `SELECT a.status, COUNT(a.activity_id)::integer AS count
+       FROM "ACTIVITY" a
+       JOIN "STAGE" s ON s.stage_id = a.stage_id
+       WHERE s.goal_id = $1 AND a.deleted_at IS NULL AND a.status IN ('pending', 'in_progress')
+         AND EXISTS (SELECT 1 FROM "ACTIVITY_SCHEDULE" sc
+                     JOIN "SCHEDULE_MISS" m ON m.schedule_id = sc.schedule_id
+                     WHERE sc.activity_id = a.activity_id)
+       GROUP BY a.status`,
+      [goalId],
+    );
+    (missedRows ?? []).forEach((row: any) => {
+      statusCounts[row.status] -= Number(row.count);
+      statusCounts.skipped += Number(row.count);
+    });
 
     return {
       goal_id: goal.goal_id,
@@ -1454,34 +1475,50 @@ export class GoalsService {
       throw new NotFoundException(`Objetivo con ID ${goalId} no encontrado`);
     }
 
-    const progressRows = await this.goalsRepository.query(
-      'SELECT * FROM v_goal_progress WHERE goal_id = $1',
-      [goalId],
-    ).catch(() => []);
-    const progressInfo = progressRows && progressRows.length > 0 ? progressRows[0] : null;
-    const progressPct = progressInfo ? Number(progressInfo.progress_percentage) || 0 : 0;
-    const completedRatio = Math.max(0, Math.min(progressPct / 100, 1));
     const stageNames = goal.stages?.map((s) => s.name) || [];
 
     // Sprint 5: los conocimientos se generan una vez y quedan en TOPIC / GOAL_TOPIC;
-    // desde ahi su estado se calcula con el avance real (v_goal_knowledge).
+    // desde ahi su dominio se calcula con lo demostrado en evaluaciones (v_goal_knowledge).
     const store = this.learningStore;
     if (store) {
       const saved = await store.safely('Leer conocimientos', () => store.loadGoalKnowledge(goalId, goal.title), null);
       if (saved) return saved;
     }
 
-    const generated = await this.aiService.generateGoalKnowledge(goalId, goal.title, completedRatio, stageNames);
+    // Un objetivo recién analizado no tiene temas dominados todavía.
+    const generated = await this.aiService.generateGoalKnowledge(goalId, goal.title, 0, stageNames);
     if (!store) return generated;
     const stored = await store.safely(
       'Guardar conocimientos',
       async () => {
-        await store.saveGoalKnowledge(goalId, generated, (goal.stages || []).map((s) => ({ stage_id: s.stage_id, name: s.name })));
+        await store.saveGoalKnowledge(goalId, generated);
         return store.loadGoalKnowledge(goalId, goal.title);
       },
       null,
     );
     return stored ?? generated;
+  }
+
+  /** `stored`: los recursos vienen de la base, así que el video encontrado se guarda en ellos. */
+  private async attachVideos(
+    resources: LearningResourceItem[],
+    topic: string,
+    stored = false,
+  ): Promise<LearningResourceItem[]> {
+    if (!this.videoService) return resources;
+    const store = this.learningStore;
+    return this.videoService.attachVideos(
+      resources,
+      topic,
+      stored && store
+        ? (item) =>
+            store.safely(
+              'Guardar video',
+              () => store.saveResourceVideo(Number(item.id), item),
+              undefined,
+            )
+        : undefined,
+    );
   }
 
   // HU-05, HU-38: Consultar recursos de aprendizaje del objetivo
@@ -1503,10 +1540,13 @@ export class GoalsService {
         async () => ((await store.hasGoalResources(goalId)) ? store.loadGoalResources(goalId) : []),
         [] as LearningResourceItem[],
       );
-      if (saved.length) return saved;
+      if (saved.length) return this.attachVideos(saved, goal.title, true);
     }
 
-    const generated = await this.aiService.generateLearningResources(goalId, goal.title, stageNames);
+    const generated = await this.attachVideos(
+      await this.aiService.generateLearningResources(goalId, goal.title, stageNames),
+      goal.title,
+    );
     if (!store) return generated;
     const stored = await store.safely(
       'Guardar recursos',
@@ -1523,6 +1563,7 @@ export class GoalsService {
   async getGoalEvaluation(
     userId: number,
     goalId: number,
+    activityId?: number,
   ): Promise<PublicQuizQuestionItem[]> {
     const goal = await this.findOneByUser(userId, goalId);
     if (!goal) {
@@ -1531,25 +1572,46 @@ export class GoalsService {
 
     const stageNames = goal.stages?.map((s) => s.name) || [];
 
+    let activity: { title: string; stageName: string; description?: string } | undefined;
+    if (activityId !== undefined) {
+      for (const stage of goal.stages ?? []) {
+        const found = stage.activities?.find((a) => a.activity_id === activityId);
+        if (found) {
+          activity = { title: found.title, stageName: stage.name, description: found.description };
+        }
+      }
+      if (!activity) {
+        throw new NotFoundException(`La actividad con ID ${activityId} no existe en este objetivo`);
+      }
+    }
+
     // Sprint 5: el cuestionario se guarda en la base (ASSESSMENT) para calificar contra
     // las mismas preguntas aunque el backend se reinicie; si hay uno sin responder
     // (ultimos 7 dias) se reutiliza. Nunca se envian las respuestas correctas a la app.
     const store = this.learningStore;
     if (store) {
-      const open = await store.safely('Leer evaluacion abierta', () => store.loadOpenAssessment(goalId, userId), null);
+      const open = await store.safely('Leer evaluacion abierta', () => store.loadOpenAssessment(goalId, userId, activityId), null);
       if (open) return this.toPublicQuiz(open);
     }
+
+    // Las preguntas se clasifican con los temas del objetivo (se generan si aún no existen).
+    const knowledge = store
+      ? await store.safely('Leer temas del objetivo', () => this.getGoalKnowledge(userId, goalId), null)
+      : null;
+    const topicNames = knowledge?.topics?.map((topic) => topic.name) ?? [];
 
     const questions = await this.aiService.generateEvaluationQuiz(
       goalId,
       goal.title,
       stageNames,
+      activity,
+      topicNames,
     );
 
     if (store) {
       const stored = await store.safely(
         'Guardar evaluacion',
-        () => store.saveAssessment(goalId, questions),
+        () => store.saveAssessment(goalId, questions, activityId),
         [] as QuizQuestionItem[],
       );
       if (stored.length) return this.toPublicQuiz(stored);

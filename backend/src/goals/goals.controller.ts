@@ -607,14 +607,16 @@ export class GoalsController {
   @Get(':id/evaluation')
   @ApiOperation({
     summary: 'Generar evaluación diagnóstica de conocimientos (HU-40)',
-    description: 'Genera un quiz de preguntas de opción múltiple relacionadas con los conocimientos del objetivo.',
+    description: 'Genera un quiz de preguntas de opción múltiple sobre el objetivo o, si se indica activity_id, solo sobre el tema de esa actividad.',
   })
   @ApiParam({ name: 'id', description: 'ID del objetivo', example: 1 })
+  @ApiQuery({ name: 'activity_id', required: false, description: 'ID de una actividad del objetivo', example: 1 })
   getEvaluation(
     @Request() req: any,
     @Param('id', ParseIntPipe) id: number,
+    @Query('activity_id', new ParseIntPipe({ optional: true })) activityId?: number,
   ) {
-    return this.goalsService.getGoalEvaluation(req.user.userId, id);
+    return this.goalsService.getGoalEvaluation(req.user.userId, id, activityId);
   }
 
   @Post(':id/evaluation/answer')

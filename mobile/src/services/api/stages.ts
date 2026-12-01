@@ -156,6 +156,15 @@ export async function updateActivity(
   return response;
 }
 
+/** Estado actual de una actividad (pending, in_progress, completed...). */
+export async function getActivityStatus(activityId: number, token: string): Promise<string> {
+  const activity = await apiRequest<{ status?: string }>(`/activities/${activityId}`, {
+    method: 'GET',
+    token,
+  });
+  return activity?.status ?? '';
+}
+
 export async function completeActivity(
   activityId: number,
   token: string,

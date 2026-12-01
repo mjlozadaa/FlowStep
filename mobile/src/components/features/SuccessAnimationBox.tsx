@@ -1,12 +1,13 @@
 import { Feather } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
-import { Animated, Easing, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Animated, Easing, StyleSheet, View } from 'react-native';
 
 interface SuccessAnimationBoxProps {
   isError?: boolean;
+  isLoading?: boolean;
 }
 
-export function SuccessAnimationBox({ isError = false }: SuccessAnimationBoxProps) {
+export function SuccessAnimationBox({ isError = false, isLoading = false }: SuccessAnimationBoxProps) {
   const [scaleAnim] = useState(() => new Animated.Value(0));
   const [bounceAnim] = useState(() => new Animated.Value(1));
 
@@ -51,17 +52,17 @@ export function SuccessAnimationBox({ isError = false }: SuccessAnimationBoxProp
       <Animated.View
         style={[
           styles.successCircle,
-          isError && styles.errorCircle,
+          isLoading ? styles.loadingCircle : isError && styles.errorCircle,
           {
             transform: [{ scale: Animated.multiply(scaleAnim, bounceAnim) }],
           },
         ]}
       >
-        <Feather 
-          name={isError ? 'x' : 'check'} 
-          size={34} 
-          color="#FFFFFF" 
-        />
+        {isLoading ? (
+          <ActivityIndicator size="large" color="#FFFFFF" />
+        ) : (
+          <Feather name={isError ? 'x' : 'check'} size={34} color="#FFFFFF" />
+        )}
       </Animated.View>
     </View>
   );
@@ -85,6 +86,10 @@ const styles = StyleSheet.create({
     elevation: 6,
     borderWidth: 3,
     borderColor: '#FFFFFF',
+  },
+  loadingCircle: {
+    backgroundColor: '#174A62',
+    shadowColor: '#174A62',
   },
   errorCircle: {
     backgroundColor: '#C53030',

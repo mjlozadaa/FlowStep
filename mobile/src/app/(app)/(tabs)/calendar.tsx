@@ -158,14 +158,25 @@ export default function CalendarScreen() {
     return map;
   }, [daySummaries]);
 
+  const pausedDays = useMemo(
+    () =>
+      new Set(
+        allActivities
+          .filter((activity) => activity.goal_status === 'paused')
+          .map((activity) => formatDateKey(activity.scheduled_date)),
+      ),
+    [allActivities],
+  );
+
   const calendarDays = useMemo(() => {
     return Array.from({ length: daysInMonth }, (_, index) => {
       const day = index + 1;
       const dateStr = `${currentYear}-${String(currentMonth).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-      const status = daysMap.get(dateStr) || 'none';
+      // El resumen por día no incluye objetivos en pausa: esos días llevan un punto gris.
+      const status = daysMap.get(dateStr) || (pausedDays.has(dateStr) ? 'paused' : 'none');
       return { day, dateStr, status };
     });
-  }, [currentYear, currentMonth, daysInMonth, daysMap]);
+  }, [currentYear, currentMonth, daysInMonth, daysMap, pausedDays]);
 
   // Actividades para el día seleccionado
   const validSelectedDay = useMemo(() => {
@@ -204,8 +215,12 @@ export default function CalendarScreen() {
       goalId: act.goal_id,
       time: act.start_time ? String(act.start_time).slice(0, 5) : '18:00',
       title: act.title || (act as any).activity_title || 'Actividad programada',
-      subtitle: `${act.goal_title || 'Objetivo'} · ${act.estimated_minutes || 30} min`,
+      subtitle: `${act.goal_title || 'Objetivo'} · ${act.estimated_minutes || 30} min${
+        act.goal_status === 'paused' ? ' · En pausa' : ''
+      }`,
       status: act.status || (act as any).activity_status || 'pending',
+      isPaused: act.goal_status === 'paused',
+      isOverdue: Boolean(act.is_overdue),
     }));
   }, [allActivities, selectedDateStr]);
 
@@ -311,6 +326,14 @@ export default function CalendarScreen() {
                         isSelected && styles.selectedDot,
                       ]}
                     />
+                  ) : item.status === 'paused' ? (
+                    <View
+                      style={[
+                        styles.dot,
+                        styles.dotPaused,
+                        isSelected && styles.selectedDot,
+                      ]}
+                    />
                   ) : item.status === 'overdue' ? (
                     <View
                       style={[
@@ -340,6 +363,10 @@ export default function CalendarScreen() {
             <View style={styles.legendItem}>
               <View style={[styles.dot, styles.dotOverdue]} />
               <Text style={styles.legendText}>Atrasada</Text>
+            </View>
+            <View style={styles.legendItem}>
+              <View style={[styles.dot, styles.dotPaused]} />
+              <Text style={styles.legendText}>En pausa</Text>
             </View>
           </View>
         </View>
@@ -386,7 +413,9 @@ export default function CalendarScreen() {
                       styles.activityIndicatorBar,
                       act.status === 'completed'
                         ? styles.barCompleted
-                        : act.status === 'overdue' || (act as any).is_overdue
+                        : act.isPaused
+                        ? styles.barPaused
+                        : act.status === 'overdue' || act.isOverdue
                         ? styles.barOverdue
                         : styles.barPending,
                     ]}
@@ -561,6 +590,9 @@ const styles = StyleSheet.create({
   dotMixed: {
     backgroundColor: '#DD6B20',
   },
+  dotPaused: {
+    backgroundColor: '#94A3B8',
+  },
   dotOverdue: {
     backgroundColor: '#E53E3E',
   },
@@ -655,6 +687,9 @@ const styles = StyleSheet.create({
   },
   barCompleted: {
     backgroundColor: '#319795',
+  },
+  barPaused: {
+    backgroundColor: '#94A3B8',
   },
   barOverdue: {
     backgroundColor: '#E53E3E',

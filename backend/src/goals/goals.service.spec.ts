@@ -455,6 +455,23 @@ describe('GoalsService', () => {
     });
   });
 
+  describe('getGoalChartData: actividades no completadas (HU-19)', () => {
+    it('should move activities with a registered miss from pending to skipped', async () => {
+      mockGoalRepository.findOne.mockResolvedValue({ goal_id: 1, user_id: 1, title: 'Meta' });
+      mockGoalRepository.query.mockImplementation(async (sql: string) => {
+        if (sql.includes('SCHEDULE_MISS')) return [{ status: 'pending', count: 2 }];
+        if (sql.includes('GROUP BY a.status')) return [{ status: 'pending', count: 5 }];
+        return [];
+      });
+
+      const result = await service.getGoalChartData(1, 1);
+
+      expect(result.status_distribution.pending).toBe(3);
+      expect(result.status_distribution.skipped).toBe(2);
+      expect(result.summary.total_activities).toBe(5);
+    });
+  });
+
   describe('Sprint 5: getGoalRecommendations (HU-04, HU-26, HU-30)', () => {
     it('should generate diagnostic and recommendations based on delay and progress', async () => {
       mockGoalRepository.findOne.mockResolvedValue({
@@ -527,6 +544,25 @@ describe('GoalsService', () => {
 
       const resources = await service.getGoalResources(1, 1);
       expect(resources).toHaveLength(1);
+    });
+
+    it('should build the quiz from the activity topic when an activity is given (HU-40)', async () => {
+      mockGoalRepository.findOne.mockResolvedValue({
+        goal_id: 1,
+        user_id: 1,
+        title: 'Meta de estudio',
+        stages: [{ name: 'Etapa 1', activities: [{ activity_id: 7, title: 'Bucles', description: 'for y while' }] }],
+      });
+      mockAiService.generateEvaluationQuiz.mockResolvedValue([]);
+
+      await service.getGoalEvaluation(1, 1, 7);
+
+      expect(mockAiService.generateEvaluationQuiz).toHaveBeenLastCalledWith(1, 'Meta de estudio', ['Etapa 1'], {
+        title: 'Bucles',
+        stageName: 'Etapa 1',
+        description: 'for y while',
+      }, []);
+      await expect(service.getGoalEvaluation(1, 1, 99)).rejects.toThrow('no existe en este objetivo');
     });
 
     it('should evaluate quiz answers and identify weak topics (HU-40, HU-41)', async () => {

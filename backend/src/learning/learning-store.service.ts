@@ -75,6 +75,11 @@ const RESOURCE_TYPES: Record<string, string> = {
 
 const RECENT_MINUTES = 60;
 
+/** El título de ASSESSMENT distingue el cuestionario de una actividad del de todo el objetivo. */
+const ACTIVITY_ASSESSMENT_PREFIX = 'Actividad #';
+const assessmentTitle = (activityId?: number) =>
+  activityId === undefined ? 'Evaluación de conocimientos' : `${ACTIVITY_ASSESSMENT_PREFIX}${activityId}`;
+
 @Injectable()
 export class LearningStoreService {
   private readonly logger = new Logger(LearningStoreService.name);
@@ -152,11 +157,11 @@ export class LearningStoreService {
     };
   }
 
-  async saveGoalKnowledge(
-    goalId: number,
-    generated: GoalKnowledgeResponse,
-    stages: { stage_id: number; name: string }[],
-  ): Promise<void> {
+  /**
+   * Los temas no se asocian a etapas: su dominio sale de las evaluaciones (o de
+   * actividades vinculadas al tema), no del avance del plan.
+   */
+  async saveGoalKnowledge(goalId: number, generated: GoalKnowledgeResponse): Promise<void> {
     await this.dataSource.transaction(async (m) => {
       const existing = await m.query('SELECT 1 FROM "GOAL_TOPIC" WHERE goal_id = $1 LIMIT 1', [goalId]);
       if (existing.length) return;
@@ -166,14 +171,11 @@ export class LearningStoreService {
         if (!topic?.name?.trim()) continue;
         const isCurrent = generated.current_concept?.title?.trim() === topic.name.trim();
         const topicId = await this.topicId(m, topic.name, isCurrent ? generated.current_concept?.description : null);
-        const stage = stages.find(
-          (s) => topic.stage_name && s.name.trim().toLowerCase() === topic.stage_name.trim().toLowerCase(),
-        );
         order += 1;
         await m.query(
-          `INSERT INTO "GOAL_TOPIC" (goal_id, topic_id, stage_id, sort_order)
-           VALUES ($1, $2, $3, $4) ON CONFLICT (goal_id, topic_id) DO NOTHING`,
-          [goalId, topicId, stage?.stage_id ?? null, order],
+          `INSERT INTO "GOAL_TOPIC" (goal_id, topic_id, sort_order)
+           VALUES ($1, $2, $3) ON CONFLICT (goal_id, topic_id) DO NOTHING`,
+          [goalId, topicId, order],
         );
       }
     });
@@ -266,6 +268,23 @@ export class LearningStoreService {
     return Number(row.resource_id);
   }
 
+  /** Guarda el video encontrado para un recurso que ya estaba en la base. */
+  async saveResourceVideo(resourceId: number, item: LearningResourceItem): Promise<void> {
+    const minutes = parseInt(item.duration, 10);
+    await this.run(
+      `UPDATE "LEARNING_RESOURCE"
+          SET title = $2, url = $3, duration_minutes = $4, details = details || $5::jsonb
+        WHERE resource_id = $1`,
+      [
+        resourceId,
+        item.title,
+        item.url,
+        minutes > 0 ? minutes : null,
+        JSON.stringify({ title: item.title, url: item.url, duration: item.duration, video: item.video }),
+      ],
+    );
+  }
+
   async saveGoalResources(goalId: number, items: LearningResourceItem[]): Promise<void> {
     await this.dataSource.transaction(async (m) => {
       const existing = await m.query('SELECT 1 FROM "GOAL_RESOURCE" WHERE goal_id = $1 LIMIT 1', [goalId]);
@@ -341,26 +360,40 @@ export class LearningStoreService {
   }
 
   /** Cuestionario abierto (sin intento enviado) de los ultimos 7 dias, si existe. */
-  async loadOpenAssessment(goalId: number, userId: number): Promise<QuizQuestionItem[] | null> {
+  async loadOpenAssessment(
+    goalId: number,
+    userId: number,
+    activityId?: number,
+  ): Promise<QuizQuestionItem[] | null> {
     const [row] = await this.run(
       `SELECT a.assessment_id FROM "ASSESSMENT" a
         WHERE a.goal_id = $1 AND a.created_at > CURRENT_TIMESTAMP - INTERVAL '7 days'
+          AND CASE WHEN $3::text IS NULL THEN a.title NOT LIKE $4 ELSE a.title = $3 END
           AND NOT EXISTS (SELECT 1 FROM "ASSESSMENT_ATTEMPT" t
                           WHERE t.assessment_id = a.assessment_id AND t.user_id = $2
                             AND t.submitted_at IS NOT NULL)
         ORDER BY a.created_at DESC, a.assessment_id DESC LIMIT 1`,
-      [goalId, userId],
+      [
+        goalId,
+        userId,
+        activityId === undefined ? null : assessmentTitle(activityId),
+        `${ACTIVITY_ASSESSMENT_PREFIX}%`,
+      ],
     );
     if (!row) return null;
     const questions = await this.loadQuestions(Number(row.assessment_id));
     return questions.length ? questions : null;
   }
 
-  async saveAssessment(goalId: number, questions: QuizQuestionItem[]): Promise<QuizQuestionItem[]> {
+  async saveAssessment(
+    goalId: number,
+    questions: QuizQuestionItem[],
+    activityId?: number,
+  ): Promise<QuizQuestionItem[]> {
     const assessmentId = await this.dataSource.transaction(async (m) => {
       const [assessment] = await m.query(
-        `INSERT INTO "ASSESSMENT" (goal_id, source) VALUES ($1, 'ai') RETURNING assessment_id`,
-        [goalId],
+        `INSERT INTO "ASSESSMENT" (goal_id, title, source) VALUES ($1, $2, 'ai') RETURNING assessment_id`,
+        [goalId, assessmentTitle(activityId)],
       );
       let order = 0;
       for (const q of questions ?? []) {

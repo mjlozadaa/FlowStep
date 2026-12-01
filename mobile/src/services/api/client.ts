@@ -98,6 +98,19 @@ function getErrorMessage(body: unknown, status: number, statusText: string): str
   return `La solicitud falló: ${status} ${statusText}`.trim();
 }
 
+const dataChangeListeners = new Set<() => void>();
+
+/**
+ * Avisa después de cada cambio guardado en el servidor (cualquier método distinto
+ * de GET). Devuelve la función para dejar de escuchar.
+ */
+export function onDataChange(listener: () => void): () => void {
+  dataChangeListeners.add(listener);
+  return () => {
+    dataChangeListeners.delete(listener);
+  };
+}
+
 export async function apiRequest<T>(
   endpoint: string,
   options: ApiRequestOptions = {},
@@ -154,6 +167,10 @@ export async function apiRequest<T>(
       response.status,
       responseBody,
     );
+  }
+
+  if ((requestOptions.method ?? 'GET').toUpperCase() !== 'GET') {
+    dataChangeListeners.forEach((listener) => listener());
   }
 
   return responseBody as T;

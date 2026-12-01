@@ -90,6 +90,15 @@ export interface GoalKnowledgeResponse {
   };
 }
 
+export interface LearningVideo {
+  video_id: string;
+  title: string;
+  channel: string;
+  url: string;
+  thumbnail_url: string;
+  duration_text: string;
+}
+
 export interface LearningResourceItem {
   id: string;
   type: 'LECTURA' | 'VÍDEO' | 'PRÁCTICA';
@@ -104,10 +113,10 @@ export interface LearningResourceItem {
   key_points?: string[];
   reading_content?: string;
   practical_example?: string;
-  video_timestamps?: { time: string; title: string }[];
   practice_steps?: string[];
   code_snippet?: string;
   challenge_title?: string;
+  video?: LearningVideo;
 }
 
 export interface QuizOption {
@@ -536,40 +545,42 @@ export class AiService {
     completedHours: number,
     pendingActivitiesCount: number,
   ): Promise<ReplanAlternativesResponse> {
+    const pending = pendingActivitiesCount;
+    const pendingText = `${pending} ${pending === 1 ? 'actividad pendiente' : 'actividades pendientes'}`;
     const proposals: ReplanProposalItem[] = [
       {
         type: 'balanced',
         type_label: 'Equilibrada',
-        title: 'Redistribuir esta semana',
+        title: 'Redistribuir actividades',
         badge_text: 'RECOMENDADA',
-        description: `Mueve ${Math.min(pendingActivitiesCount, 2)} actividades a franjas libres y mantiene la fecha límite.`,
-        stats_summary: '3 sesiones · máx. 60 min',
-        pills: ['Ajuste semanal', 'Sin cambiar fecha'],
-        explanation: 'Aprovecha tu disponibilidad de fin de semana para resolver el retraso sin alterar la fecha límite original.',
-        rescheduled_count: Math.min(pendingActivitiesCount, 2),
+        description: `Reprograma ${pendingText} en tus próximas franjas libres y mantiene la fecha límite.`,
+        stats_summary: `${pendingText} por reprogramar`,
+        pills: ['Nuevas fechas', 'Sin cambiar fecha límite'],
+        explanation: 'Aprovecha tu disponibilidad para ponerte al día sin mover la fecha límite.',
+        rescheduled_count: pending,
       },
       {
         type: 'learning',
         type_label: 'Más aprendizaje',
         title: 'Añadir refuerzo guiado',
         badge_text: 'MÁS APOYO',
-        description: 'Agrega 2 recursos de refuerzo y desplaza la práctica 3 días.',
-        stats_summary: '4 sesiones · Incluye refuerzo',
-        pills: ['+ 2 recursos', 'Práctica guiada'],
-        explanation: 'Ideal si necesitas afianzar conceptos clave antes de avanzar con ejercicios prácticos más complejos.',
-        rescheduled_count: Math.min(pendingActivitiesCount, 3),
+        description: 'Agrega 2 actividades de refuerzo (25 y 30 minutos) para mañana.',
+        stats_summary: '2 actividades nuevas · 55 min',
+        pills: ['+ 2 actividades', 'Práctica guiada'],
+        explanation: 'Útil si necesitas afianzar conceptos antes de seguir avanzando.',
+        rescheduled_count: 0,
         added_resources_count: 2,
       },
       {
         type: 'time',
         type_label: 'Más tiempo',
         title: 'Extender fecha límite',
-        badge_text: 'MENOR CARGA',
-        description: 'Reduce la carga semanal y extiende el cierre 14 días.',
-        stats_summary: '2 sesiones · máx. 45 min',
-        pills: ['+ 14 días', '- 1 sesión/sem'],
-        explanation: 'Distribuye mejor el esfuerzo diario si tienes una agenda apretada en las próximas semanas.',
-        rescheduled_count: pendingActivitiesCount,
+        badge_text: 'MÁS PLAZO',
+        description: 'Extiende la fecha límite 14 días. Tus actividades no se modifican.',
+        stats_summary: 'Fecha límite + 14 días',
+        pills: ['+ 14 días'],
+        explanation: 'Te da más margen si tienes la agenda apretada en las próximas semanas.',
+        rescheduled_count: 0,
         extended_days: 14,
       },
     ];
@@ -590,7 +601,7 @@ export class AiService {
   async generateGoalKnowledge(
     goalId: number,
     goalTitle: string,
-    completedRatio = 0.33,
+    completedRatio = 0,
     stageNames: string[] = [],
   ): Promise<GoalKnowledgeResponse> {
     const stageContext =
@@ -648,7 +659,6 @@ export class AiService {
         name,
         is_mastered: index < dominantCount,
         status,
-        stage_name: stageNames[index] || name,
       };
     });
 
@@ -710,20 +720,15 @@ export class AiService {
         {
           "id": "2",
           "type": "VÍDEO",
-          "duration": "12 min",
+          "duration": "",
           "title": "Tutorial en vídeo: Nombre del tema",
           "category": "Categoría",
           "badge_text": "Recomendado",
           "icon_name": "play",
           "summary": "Explicación audiovisual paso a paso de los aspectos operativos más importantes...",
           "key_points": [
-            "Demostración guiada del proceso",
-            "Errores comunes y cómo evitarlos"
-          ],
-          "video_timestamps": [
-            { "time": "00:00", "title": "Introducción y fundamentos" },
-            { "time": "03:45", "title": "Demostración paso a paso" },
-            { "time": "08:30", "title": "Buenas prácticas y aplicación real" }
+            "Tema concreto que el video debería explicar",
+            "Otro tema o error común que debería cubrir"
           ]
         },
         {
@@ -747,6 +752,7 @@ export class AiService {
           ]
         }
       ]
+      IMPORTANTE: No elijas tú el video del recurso VÍDEO: la app lo busca en YouTube a partir del título. No inventes duración, capítulos ni marcas de tiempo; usa key_points para indicar los temas concretos que el video elegido debería explicar.
       IMPORTANTE: Para el recurso PRÁCTICA, NO generes comandos de terminal bash ni código informático a menos que el objetivo sea explícitamente programación; genera pasos prácticos y retos accionables para cualquier meta.
     `;
 
@@ -756,7 +762,7 @@ export class AiService {
         return parsed.map((item, idx) => ({
           id: String(idx + 1),
           type: item.type || 'LECTURA',
-          duration: item.duration || '10 min',
+          duration: item.type === 'VÍDEO' ? '' : item.duration || '10 min',
           title: item.title || `Recurso ${idx + 1}`,
           category: item.category || 'Aprendizaje',
           badge_text: item.badge_text || 'Recomendado',
@@ -777,14 +783,6 @@ export class AiService {
                   `Fundamentos y terminología básica de ${item.category || goalTitle}.`,
                   'Buenas prácticas y flujo de trabajo recomendado.',
                   'Cómo aplicar este concepto en tus actividades planificadas.',
-                ],
-          video_timestamps:
-            Array.isArray(item.video_timestamps) && item.video_timestamps.length > 0
-              ? item.video_timestamps
-              : [
-                  { time: '00:00', title: `Introducción a ${item.title}` },
-                  { time: '04:15', title: 'Explicación y demostración práctica' },
-                  { time: '09:30', title: 'Puntos clave y resumen' },
                 ],
           practice_steps:
             Array.isArray(item.practice_steps) && item.practice_steps.length > 0
@@ -826,7 +824,7 @@ export class AiService {
       {
         id: '2',
         type: 'VÍDEO',
-        duration: '15 min',
+        duration: '',
         title: `Tutorial en vídeo: ${t2}`,
         category: t2,
         badge_text: 'Recomendado',
@@ -836,12 +834,6 @@ export class AiService {
           'Demostración visual y flujo de trabajo guiado.',
           'Resolución de casos y ejemplos reales.',
           'Recomendaciones para afianzar el aprendizaje.',
-        ],
-        video_timestamps: [
-          { time: '00:00', title: `Introducción a ${t2}` },
-          { time: '04:15', title: 'Demostración práctica paso a paso' },
-          { time: '09:30', title: 'Errores comunes y optimización' },
-          { time: '13:50', title: 'Resumen y conclusiones clave' },
         ],
       },
       {
@@ -875,16 +867,35 @@ export class AiService {
     goalId: number,
     goalTitle: string,
     stageNames: string[] = [],
+    activity?: { title: string; stageName: string; description?: string },
+    topicNames: string[] = [],
   ): Promise<QuizQuestionItem[]> {
     const stageContext =
       stageNames && stageNames.length > 0
         ? `Las etapas y conceptos del plan son: ${stageNames.join(', ')}.`
         : '';
 
-    const prompt = `
-      Para el objetivo: "${goalTitle}".
+    // Desde una actividad se evalúa solo su tema; desde Aprender, el objetivo completo.
+    const scope = activity
+      ? `Para la actividad "${activity.title}" de la etapa "${activity.stageName}", dentro del objetivo "${goalTitle}".
+      ${activity.description ? `Descripción de la actividad: ${activity.description}` : ''}
+      Crea 5 preguntas de opción múltiple (A, B, C) con una sola respuesta correcta y explicación, que evalúen únicamente el tema de esta actividad (conceptos, errores frecuentes y aplicación práctica). No preguntes sobre temas de otras actividades o etapas.`
+      : `Para el objetivo: "${goalTitle}".
       ${stageContext}
-      Crea 5 preguntas diagnósticas de opción múltiple (A, B, C) con una sola respuesta correcta y explicación, específicas para evaluar progresivamente los conceptos de este objetivo (conceptos fundamentales, metodología, resolución de errores, buenas prácticas y aplicación práctica).
+      Crea 5 preguntas diagnósticas de opción múltiple (A, B, C) con una sola respuesta correcta y explicación, específicas para evaluar progresivamente los conceptos de este objetivo (conceptos fundamentales, metodología, resolución de errores, buenas prácticas y aplicación práctica).`;
+
+    // HU-41: el dominio de un tema se actualiza cuando la categoría coincide con él.
+    const topicRule = topicNames.length
+      ? `La "category" de cada pregunta debe ser exactamente uno de estos temas del objetivo, copiado tal cual: ${JSON.stringify(topicNames)}. Asigna a cada pregunta el tema que mejor le corresponda.`
+      : '';
+    const normalize = (text: string) =>
+      text.normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase();
+    const matchTopic = (category: string) =>
+      topicNames.find((name) => normalize(name) === normalize(category)) ?? category;
+
+    const prompt = `
+      ${scope}
+      ${topicRule}
       Devuelve ESTRICTAMENTE un array JSON con:
       [
         {
@@ -906,7 +917,7 @@ export class AiService {
       if (Array.isArray(parsed) && parsed.length >= 2) {
         return parsed.map((item, idx) => ({
           id: item.id || idx + 1,
-          category: item.category || 'Conceptos clave',
+          category: matchTopic(item.category || 'Conceptos clave'),
           question: item.question,
           options: (item.options || []).map((opt) => {
             const isCorr = Boolean(opt.isCorrect ?? (opt as any).is_correct);
@@ -924,8 +935,10 @@ export class AiService {
       // Fallback
     }
 
-    const firstTopic = stageNames[0] || goalTitle;
-    const secondTopic = stageNames[1] || `Desarrollo de ${goalTitle}`;
+    const firstTopic = activity?.title ?? (stageNames[0] || goalTitle);
+    const secondTopic = activity
+      ? `Aplicación de ${activity.title}`
+      : stageNames[1] || `Desarrollo de ${goalTitle}`;
     return [
       {
         id: 1,

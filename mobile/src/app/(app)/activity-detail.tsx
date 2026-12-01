@@ -3,7 +3,9 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   BackHandler,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -16,8 +18,9 @@ import { Screen } from '@/components/ui/Screen';
 import { BackButton } from '@/components/ui/BackButton';
 import { useAuth } from '@/contexts/auth-context';
 import { trackingApi } from '@/services/api/tracking';
-import { completeActivity } from '@/services/api/stages';
+import { completeActivity, getActivityStatus } from '@/services/api/stages';
 import {
+  formatResourceMeta,
   getActivityResources,
   type LearningResourceItem,
 } from '@/services/api/learning';
@@ -114,8 +117,8 @@ export default function ActivityDetailScreen() {
 
   const [hoursSpent, setHoursSpent] = useState('0');
   const [minutesSpent, setMinutesSpent] = useState(String(defaultDuration));
-  const [selectedDifficultyTag, setSelectedDifficultyTag] = useState<string>('Falta de conocimientos');
-  const [difficultyNotes, setDifficultyNotes] = useState('Me costó entender cómo se conectan los componentes.');
+  const [selectedDifficultyTag, setSelectedDifficultyTag] = useState('');
+  const [difficultyNotes, setDifficultyNotes] = useState('');
 
   const [knowledgeExpanded, setKnowledgeExpanded] = useState(true);
   const [activityResources, setActivityResources] = useState<LearningResourceItem[]>([]);
@@ -128,6 +131,26 @@ export default function ActivityDetailScreen() {
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  // undefined: consultando; null: no se pudo consultar (se permite completar como siempre).
+  const [activityStatus, setActivityStatus] = useState<string | null | undefined>(undefined);
+  const isCompleted = activityStatus === 'completed';
+
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      if (!token) return undefined;
+      getActivityStatus(activityId, token)
+        .then((value) => {
+          if (active) setActivityStatus(value);
+        })
+        .catch(() => {
+          if (active) setActivityStatus(null);
+        });
+      return () => {
+        active = false;
+      };
+    }, [activityId, token]),
+  );
 
   const fallbackKnowledge = useMemo(
     () => buildFallbackActivityKnowledge(activityTitle, stageInfo, activityDesc),
@@ -188,18 +211,25 @@ export default function ActivityDetailScreen() {
   );
 
   const handleCompleteActivity = async () => {
-    if (!token || !activityId || isSubmitting) return;
+    if (!token || !activityId || isSubmitting || isCompleted) return;
 
     try {
       setIsSubmitting(true);
       setErrorMessage(null);
 
-      // 1. Guardamos la sesión de trabajo y dificultad
+      // 1. Guardamos la sesión de trabajo y, solo si el usuario la indicó, la dificultad
+      const difficulty = [
+        selectedDifficultyTag ? `[${selectedDifficultyTag}]` : '',
+        difficultyNotes.trim(),
+      ]
+        .filter(Boolean)
+        .join(' ');
+
       await trackingApi.logWorkSession(
         activityId,
         {
           minutes_spent: (Number(hoursSpent) || 0) * 60 + (Number(minutesSpent) || 0),
-          difficulty_notes: `[${selectedDifficultyTag}] ${difficultyNotes}`,
+          difficulty_notes: difficulty || undefined,
         },
         token,
       ).catch(() => {});
@@ -238,40 +268,57 @@ export default function ActivityDetailScreen() {
   };
 
   const handleSubmitMiss = async () => {
-    if (!selectedReasonId || isSubmitting) return;
+    if (!selectedReasonId || isSubmitting || !token || !activityId) return;
     try {
       setIsSubmitting(true);
-      if (token && activityId) {
-        await trackingApi.recordActivityMiss(
-          activityId,
-          { reason_id: selectedReasonId, details: missDetails },
-          token,
-        ).catch(() => {});
-      }
+      await trackingApi.recordActivityMiss(
+        activityId,
+        { reason_id: selectedReasonId, details: missDetails },
+        token,
+      );
       setMissModalVisible(false);
       setTimeout(() => router.back(), 300);
+    } catch (error) {
+      // Si no se guardó, la ventana queda abierta y se explica el motivo.
+      const message =
+        error instanceof Error ? error.message : 'No se pudo registrar el motivo.';
+      if (Platform.OS === 'web') {
+        window.alert(message);
+      } else {
+        Alert.alert('No se guardó', message);
+      }
     } finally {
       setIsSubmitting(false);
     }
   };
 
   const handleOpenActivityEvaluation = (res?: LearningResourceItem) => {
+    // Con un recurso se muestra primero su contenido; sin él se va directo al cuestionario.
+    const resourceParams = res
+      ? {
+          resourceId: res.id,
+          resourceTitle: res.title,
+          resourceType: res.type,
+          resourceCategory: res.category,
+          resourceDuration: res.duration,
+          resourceBadge: res.badge_text,
+          resourceSummary: res.summary ?? activityDesc,
+          readingContent: res.reading_content ?? '',
+          practicalExample: res.practical_example ?? '',
+          resourceKeyPoints: JSON.stringify(res.key_points ?? fallbackKnowledge.keyPoints),
+          practiceSteps: res.practice_steps ? JSON.stringify(res.practice_steps) : '',
+          resourceVideo: res.video ? JSON.stringify(res.video) : '',
+        }
+      : {};
+
     router.push({
       pathname: '/evaluation',
       params: {
         goalId: goalId ? String(goalId) : '1',
         goalTitle: stageInfo,
-        resourceId: res?.id ?? `activity-${activityId}`,
-        resourceTitle: res?.title ?? activityTitle,
-        resourceType: res?.type ?? 'LECTURA',
-        resourceCategory: res?.category ?? stageInfo,
-        resourceDuration: res?.duration ?? '5 min',
-        resourceBadge: res?.badge_text ?? 'Actividad',
-        resourceSummary: res?.summary ?? activityDesc,
-        readingContent: res?.reading_content ?? '',
-        practicalExample: res?.practical_example ?? '',
-        resourceKeyPoints: res?.key_points ? JSON.stringify(res.key_points) : JSON.stringify(fallbackKnowledge.keyPoints),
-        practiceSteps: res?.practice_steps ? JSON.stringify(res.practice_steps) : '',
+        activityId: String(activityId),
+        activityTitle,
+        ...resourceParams,
       },
     } as any);
   };
@@ -293,9 +340,6 @@ export default function ActivityDetailScreen() {
 
         <View style={styles.mainActivityCard}>
           <View style={styles.activityBadgeRow}>
-            <View style={styles.badgeContainer}>
-              <Text style={styles.badgeText}>D1</Text>
-            </View>
             <Text style={styles.stageInfoText} numberOfLines={1}>{stageInfo}</Text>
           </View>
           <Text style={styles.activityMainTitle}>{activityTitle}</Text>
@@ -369,7 +413,7 @@ export default function ActivityDetailScreen() {
                         >
                           <View style={{ flex: 1 }}>
                             <Text style={styles.resourceMeta}>
-                              {res.type} · {res.duration}
+                              {formatResourceMeta(res)}
                             </Text>
                             <Text style={styles.resourceTitle}>{res.title}</Text>
                           </View>
@@ -392,7 +436,7 @@ export default function ActivityDetailScreen() {
                               onPress={() => handleOpenActivityEvaluation(res)}
                               activeOpacity={0.85}
                             >
-                              <Text style={styles.miniEvalButtonText}>Comprobar este tema</Text>
+                              <Text style={styles.miniEvalButtonText}>Ver contenido completo</Text>
                               <Feather name="arrow-right" size={14} color="#174A62" />
                             </TouchableOpacity>
                           </View>
@@ -409,49 +453,62 @@ export default function ActivityDetailScreen() {
                 activeOpacity={0.85}
               >
                 <Feather name="help-circle" size={16} color="#174A62" />
-                <Text style={styles.evalTopicButtonText}>Practicar o evaluar esta actividad</Text>
+                <Text style={styles.evalTopicButtonText}>Evaluar esta actividad</Text>
               </TouchableOpacity>
             </View>
           ) : null}
         </View>
 
-        <ActivityTimeCard
-          hoursSpent={hoursSpent}
-          onChangeHours={setHoursSpent}
-          minutesSpent={minutesSpent}
-          onChangeMinutes={setMinutesSpent}
-        />
+        {isCompleted ? (
+          <View style={styles.completedBox}>
+            <Feather name="check-circle" size={20} color="#166534" />
+            <Text style={styles.completedText}>Esta actividad ya está completada.</Text>
+          </View>
+        ) : (
+          <>
+            <ActivityTimeCard
+              hoursSpent={hoursSpent}
+              onChangeHours={setHoursSpent}
+              minutesSpent={minutesSpent}
+              onChangeMinutes={setMinutesSpent}
+            />
 
-        <ActivityDifficultyCard
-          selectedTag={selectedDifficultyTag}
-          onSelectTag={setSelectedDifficultyTag}
-          notes={difficultyNotes}
-          onChangeNotes={setDifficultyNotes}
-        />
+            <ActivityDifficultyCard
+              selectedTag={selectedDifficultyTag}
+              // Tocar la opción ya marcada la quita: la dificultad es opcional.
+              onSelectTag={(tag) => setSelectedDifficultyTag((prev) => (prev === tag ? '' : tag))}
+              notes={difficultyNotes}
+              onChangeNotes={setDifficultyNotes}
+            />
 
-        <TouchableOpacity
-          style={[styles.primaryActionButton, isSubmitting && styles.btnDisabled]}
-          onPress={handleCompleteActivity}
-          disabled={isSubmitting}
-          activeOpacity={0.85}
-        >
-          {isSubmitting ? (
-            <ActivityIndicator color="#FFFFFF" />
-          ) : (
-            <>
-              <Feather name="check" size={20} color="#FFFFFF" style={{ marginRight: 8 }} />
-              <Text style={styles.primaryActionText}>Marcar como completada</Text>
-            </>
-          )}
-        </TouchableOpacity>
+            <TouchableOpacity
+              style={[
+                styles.primaryActionButton,
+                (isSubmitting || activityStatus === undefined) && styles.btnDisabled,
+              ]}
+              onPress={handleCompleteActivity}
+              disabled={isSubmitting || activityStatus === undefined}
+              activeOpacity={0.85}
+            >
+              {isSubmitting ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <>
+                  <Feather name="check" size={20} color="#FFFFFF" style={{ marginRight: 8 }} />
+                  <Text style={styles.primaryActionText}>Marcar como completada</Text>
+                </>
+              )}
+            </TouchableOpacity>
 
-        <TouchableOpacity
-          style={styles.outlineActionButton}
-          onPress={handleOpenMissModal}
-          activeOpacity={0.8}
-        >
-          <Text style={styles.outlineActionText}>No pude completar esta actividad</Text>
-        </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.outlineActionButton}
+              onPress={handleOpenMissModal}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.outlineActionText}>No pude completar esta actividad</Text>
+            </TouchableOpacity>
+          </>
+        )}
       </ScrollView>
 
       <ActivityMissModal
@@ -475,9 +532,9 @@ const styles = StyleSheet.create({
   topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 },
   topBarTitle: { fontSize: 11, fontWeight: '800', color: '#627D98', letterSpacing: 0.8, flex: 1, textAlign: 'center', marginHorizontal: 8 },
   mainActivityCard: { backgroundColor: '#174A62', borderRadius: 20, padding: 18, shadowColor: '#174A62', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.1, elevation: 4 },
+  completedBox: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#F0FDF4', borderRadius: 16, padding: 16, borderWidth: 1, borderColor: '#BBF7D0' },
+  completedText: { flex: 1, fontSize: 13, fontWeight: '700', color: '#166534' },
   activityBadgeRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
-  badgeContainer: { backgroundColor: '#D8ECF8', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3, marginRight: 8 },
-  badgeText: { fontSize: 11, fontWeight: '800', color: '#174A62' },
   stageInfoText: { fontSize: 11, fontWeight: '700', color: '#94B8CD', letterSpacing: 0.5, flex: 1 },
   activityMainTitle: { fontSize: 20, fontWeight: '800', color: '#FFFFFF', marginBottom: 6 },
   activityDescText: { fontSize: 13, color: '#D8ECF8', lineHeight: 18 },

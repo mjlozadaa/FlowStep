@@ -197,7 +197,7 @@ describe('GoalsController', () => {
       mockGoalsService.getGoalEvaluation.mockResolvedValue(expected);
       const res = await controller.getEvaluation(req, 1);
       expect(res).toEqual(expected);
-      expect(mockGoalsService.getGoalEvaluation).toHaveBeenCalledWith(1, 1);
+      expect(mockGoalsService.getGoalEvaluation).toHaveBeenCalledWith(1, 1, undefined);
     });
 
     it('should submit evaluation (HU-40, HU-41, HU-42)', async () => {

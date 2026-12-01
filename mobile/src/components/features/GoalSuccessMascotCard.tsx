@@ -14,7 +14,7 @@ export function GoalSuccessMascotCard({ quote }: GoalSuccessMascotCardProps) {
       <View style={styles.mascotTextContainer}>
         <Text style={styles.mascotTitle}>Flow dice:</Text>
         <Text style={styles.mascotSubtitle}>
-          &ldquo;{quote || 'El progreso se construye paso a paso. Ya diste el primero.'}&rdquo;
+          &ldquo;{quote || 'El progreso se construye paso a paso. Cada actividad cuenta.'}&rdquo;
         </Text>
       </View>
     </View>

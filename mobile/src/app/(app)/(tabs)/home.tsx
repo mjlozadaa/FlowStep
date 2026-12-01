@@ -50,17 +50,17 @@ export default function HomeScreen() {
 
     setIsLoading(true);
     setLoadError(null);
+    // Los complementos se cargan aparte: si uno falla o tarda, los objetivos se muestran igual.
+    getDelayAlerts(token).then(setAlerts).catch(() => setAlerts([]));
+    getWeeklySummary(token)
+      .then((data) => setWeeklySummary(data ?? null))
+      .catch(() => setWeeklySummary(null));
+    getPersonalizedRecommendations(token)
+      .then(setPersonalizedRec)
+      .catch(() => setPersonalizedRec(null));
+
     try {
-      const [overviewData, alertData, weeklyData, recData] = await Promise.all([
-        getGoalsOverview(token),
-        getDelayAlerts(token),
-        getWeeklySummary(token),
-        getPersonalizedRecommendations(token),
-      ]);
-      setGoals(overviewData);
-      setAlerts(alertData);
-      if (weeklyData) setWeeklySummary(weeklyData);
-      if (recData) setPersonalizedRec(recData);
+      setGoals(await getGoalsOverview(token));
     } catch (error) {
       setLoadError(
         error instanceof Error
@@ -82,6 +82,14 @@ export default function HomeScreen() {
   const initials = user?.name 
     ? user.name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2) 
     : 'LM';
+
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'BUENOS DÍAS' : hour < 19 ? 'BUENAS TARDES' : 'BUENAS NOCHES';
+
+  // Solo con retraso: el backend prioriza el objetivo atrasado y marca como 'info' el que va al día.
+  const showRecommendation = Boolean(
+    personalizedRec && personalizedRec.goal_id > 0 && personalizedRec.alert_level !== 'info',
+  );
 
   const handleTogglePriority = () => {
     setPrioritySort((prev) => {
@@ -156,9 +164,8 @@ export default function HomeScreen() {
         {/* Saludo, Título y Mascota */}
         <View style={styles.titleRow}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.greetingText}>BUENOS DÍAS, {displayName.toUpperCase()}</Text>
+            <Text style={styles.greetingText}>{greeting}, {displayName.toUpperCase()}</Text>
             <Text style={styles.mainTitle}>Tus objetivos</Text>
-            <Text style={styles.subtitleText}>Avanza a tu ritmo. Lo importante es seguir.</Text>
           </View>
           <View style={styles.mascotContainer}>
             <FlowMascotAvatar />
@@ -191,9 +198,8 @@ export default function HomeScreen() {
         {/* Sección Objetivos Activos con botones y Selector de Prioridad */}
         <View style={styles.sectionHeaderRow}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.sectionHeaderTitle}>Objetivos activos</Text>
             <Text style={styles.sectionCounter}>
-              {activeGoals.length} {activeGoals.length === 1 ? 'objetivo' : 'objetivos'}
+              {activeGoals.length} {activeGoals.length === 1 ? 'activo' : 'activos'}
             </Text>
           </View>
 
@@ -300,43 +306,41 @@ export default function HomeScreen() {
           )}
         </View>
 
-        {/* Tarjeta de Recomendación Personalizada (Sprint 5)[cite: 12] */}
-        <TouchableOpacity
-          style={styles.recommendationCard}
-          activeOpacity={0.9}
-          onPress={() =>
-            router.push({
-              pathname: '/recommendation',
-              params: {
-                goalId: personalizedRec?.goal_id
-                  ? String(personalizedRec.goal_id)
-                  : alerts[0]
-                    ? String(alerts[0].goal_id)
-                    : '1',
-                goalTitle: personalizedRec?.goal_title,
-                activityTitle: personalizedRec?.activity_title,
-              },
-            } as any)
-          }
-        >
-          <View style={styles.recommendationContent}>
-            <View style={styles.recommendationIconBox}>
-              <Feather name="zap" size={20} color="#174A62" />
+        {/* Tarjeta de Recomendación Personalizada (Sprint 5) */}
+        {showRecommendation && personalizedRec ? (
+          <TouchableOpacity
+            style={styles.recommendationCard}
+            activeOpacity={0.9}
+            onPress={() =>
+              router.push({
+                pathname: '/recommendation',
+                params: {
+                  goalId: String(personalizedRec.goal_id),
+                  goalTitle: personalizedRec.goal_title,
+                  activityTitle: personalizedRec.activity_title,
+                },
+              } as any)
+            }
+          >
+            <View style={styles.recommendationContent}>
+              <View style={styles.recommendationIconBox}>
+                <Feather name="zap" size={20} color="#174A62" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.recommendationTag}>RECOMENDACIÓN PERSONALIZADA</Text>
+                <Text style={styles.recommendationTitle}>
+                  {personalizedRec.alert_message || 'Revisa las sugerencias para tu plan'}
+                </Text>
+                {personalizedRec.solution_focus ? (
+                  <Text style={styles.recommendationSubtitle}>
+                    Solución sugerida: {personalizedRec.solution_focus}
+                  </Text>
+                ) : null}
+              </View>
+              <Feather name="chevron-right" size={20} color="#174A62" />
             </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.recommendationTag}>RECOMENDACIÓN PERSONALIZADA</Text>
-              <Text style={styles.recommendationTitle}>
-                {personalizedRec?.alert_message || 'Ajusta una sesión para recuperar el ritmo'}
-              </Text>
-              <Text style={styles.recommendationSubtitle}>
-                {personalizedRec?.solution_focus
-                  ? `Solución sugerida: ${personalizedRec.solution_focus}`
-                  : 'Basada en tu progreso y dificultad registrada.'}
-              </Text>
-            </View>
-            <Feather name="chevron-right" size={20} color="#174A62" />
-          </View>
-        </TouchableOpacity>
+          </TouchableOpacity>
+        ) : null}
 
         {/* Banner Resumen Semanal */}
         <TouchableOpacity
@@ -355,21 +359,11 @@ export default function HomeScreen() {
                   ? `Esta semana completaste ${weeklySummary.completedCount} actividades`
                   : 'Consulta tu resumen semanal'}
               </Text>
-              <Text style={styles.weeklySubtitle}>Consulta tu evolución y los próximos pasos</Text>
             </View>
             <Feather name="chevron-right" size={20} color="#FFFFFF" />
           </View>
         </TouchableOpacity>
 
-        {/* Enlace a Objetivos Anteriores */}
-        <TouchableOpacity
-          style={styles.archivedLinkRow}
-          onPress={() => router.push('/archived-goals' as any)}
-          activeOpacity={0.8}
-        >
-          <Text style={styles.archivedLinkText}>Ver objetivos anteriores</Text>
-          <Feather name="arrow-right" size={14} color="#174A62" style={{ marginLeft: 6 }} />
-        </TouchableOpacity>
       </ScrollView>
     </Screen>
   );
@@ -432,10 +426,6 @@ const styles = StyleSheet.create({
     letterSpacing: -0.5,
     marginBottom: 2,
   },
-  subtitleText: {
-    fontSize: 13,
-    color: '#627D98',
-  },
   mascotContainer: {
     marginLeft: 8,
     marginTop: 4,
@@ -475,11 +465,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     marginTop: 4,
-  },
-  sectionHeaderTitle: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: '#0F2C40',
   },
   sectionCounter: {
     fontSize: 11,
@@ -709,22 +694,6 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: '#FFFFFF',
     marginBottom: 2,
-  },
-  weeklySubtitle: {
-    fontSize: 11,
-    color: '#D8ECF8',
-  },
-  archivedLinkRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingVertical: 8,
-    marginBottom: 10,
-  },
-  archivedLinkText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#174A62',
   },
   filterBtnActive: {
     backgroundColor: '#174A62',

@@ -6,6 +6,9 @@ export interface HistoryItem {
   duration_str?: string;
   status: 'completed' | 'pending' | 'missed';
   status_label: string;
+  activity_id?: number;
+  /** Solo en cambios de estado: si la actividad quedó completada. */
+  completes?: boolean;
 }
 
 export const mockItems: HistoryItem[] = [
@@ -79,6 +82,20 @@ export function formatDateStr(dateStr?: string | null, recordedAt?: string | nul
   return `${day} ${month} · ${hours}:${mins}`;
 }
 
+/**
+ * Actividades que hoy están completadas según su cambio de estado más reciente
+ * (los eventos llegan del más nuevo al más antiguo). Las sesiones no se cuentan.
+ */
+export function countCompletedActivities(items: HistoryItem[]): number {
+  const latest = new Map<number, boolean>();
+  for (const { activity_id, completes } of items) {
+    if (activity_id !== undefined && completes !== undefined && !latest.has(activity_id)) {
+      latest.set(activity_id, completes);
+    }
+  }
+  return [...latest.values()].filter(Boolean).length;
+}
+
 export function mapBackendEventToHistoryItem(event: any, index: number): HistoryItem {
   const details = event.details || {};
   let status: 'completed' | 'pending' | 'missed' = 'pending';
@@ -105,12 +122,15 @@ export function mapBackendEventToHistoryItem(event: any, index: number): History
     status_label = details.reason_name ? `No completada: ${details.reason_name}` : 'No completada';
   } else if (event.event_type === 'schedule_version') {
     status = 'pending';
-    status_label = 'Reprogramada';
+    // La primera versión es el horario del plan; las siguientes son reprogramaciones.
+    status_label = Number(details.version_number) > 1 ? 'Reprogramada' : 'Programada';
   }
 
   return {
     id: event.event_id ?? index + 1,
-    stage_title: event.stage_id ? `Etapa ${event.stage_id}` : 'General',
+    stage_title: event.stage_name || 'Etapa',
+    activity_id: event.activity_id,
+    completes: event.event_type === 'status_change' ? details.new_status === 'completed' : undefined,
     activity_title: event.activity_title || 'Actividad',
     date_str: formatDateStr(event.event_date, event.recorded_at),
     duration_str,
