@@ -18,6 +18,7 @@ import { useAuth } from '@/contexts/auth-context';
 import { trackingApi } from '@/services/api/tracking';
 import { completeActivity } from '@/services/api/stages';
 import {
+  formatResourceMeta,
   getActivityResources,
   type LearningResourceItem,
 } from '@/services/api/learning';
@@ -114,8 +115,8 @@ export default function ActivityDetailScreen() {
 
   const [hoursSpent, setHoursSpent] = useState('0');
   const [minutesSpent, setMinutesSpent] = useState(String(defaultDuration));
-  const [selectedDifficultyTag, setSelectedDifficultyTag] = useState<string>('Falta de conocimientos');
-  const [difficultyNotes, setDifficultyNotes] = useState('Me costó entender cómo se conectan los componentes.');
+  const [selectedDifficultyTag, setSelectedDifficultyTag] = useState('');
+  const [difficultyNotes, setDifficultyNotes] = useState('');
 
   const [knowledgeExpanded, setKnowledgeExpanded] = useState(true);
   const [activityResources, setActivityResources] = useState<LearningResourceItem[]>([]);
@@ -194,12 +195,19 @@ export default function ActivityDetailScreen() {
       setIsSubmitting(true);
       setErrorMessage(null);
 
-      // 1. Guardamos la sesión de trabajo y dificultad
+      // 1. Guardamos la sesión de trabajo y, solo si el usuario la indicó, la dificultad
+      const difficulty = [
+        selectedDifficultyTag ? `[${selectedDifficultyTag}]` : '',
+        difficultyNotes.trim(),
+      ]
+        .filter(Boolean)
+        .join(' ');
+
       await trackingApi.logWorkSession(
         activityId,
         {
           minutes_spent: (Number(hoursSpent) || 0) * 60 + (Number(minutesSpent) || 0),
-          difficulty_notes: `[${selectedDifficultyTag}] ${difficultyNotes}`,
+          difficulty_notes: difficulty || undefined,
         },
         token,
       ).catch(() => {});
@@ -256,22 +264,32 @@ export default function ActivityDetailScreen() {
   };
 
   const handleOpenActivityEvaluation = (res?: LearningResourceItem) => {
+    // Con un recurso se muestra primero su contenido; sin él se va directo al cuestionario.
+    const resourceParams = res
+      ? {
+          resourceId: res.id,
+          resourceTitle: res.title,
+          resourceType: res.type,
+          resourceCategory: res.category,
+          resourceDuration: res.duration,
+          resourceBadge: res.badge_text,
+          resourceSummary: res.summary ?? activityDesc,
+          readingContent: res.reading_content ?? '',
+          practicalExample: res.practical_example ?? '',
+          resourceKeyPoints: JSON.stringify(res.key_points ?? fallbackKnowledge.keyPoints),
+          practiceSteps: res.practice_steps ? JSON.stringify(res.practice_steps) : '',
+          resourceVideo: res.video ? JSON.stringify(res.video) : '',
+        }
+      : {};
+
     router.push({
       pathname: '/evaluation',
       params: {
         goalId: goalId ? String(goalId) : '1',
         goalTitle: stageInfo,
-        resourceId: res?.id ?? `activity-${activityId}`,
-        resourceTitle: res?.title ?? activityTitle,
-        resourceType: res?.type ?? 'LECTURA',
-        resourceCategory: res?.category ?? stageInfo,
-        resourceDuration: res?.duration ?? '5 min',
-        resourceBadge: res?.badge_text ?? 'Actividad',
-        resourceSummary: res?.summary ?? activityDesc,
-        readingContent: res?.reading_content ?? '',
-        practicalExample: res?.practical_example ?? '',
-        resourceKeyPoints: res?.key_points ? JSON.stringify(res.key_points) : JSON.stringify(fallbackKnowledge.keyPoints),
-        practiceSteps: res?.practice_steps ? JSON.stringify(res.practice_steps) : '',
+        activityId: String(activityId),
+        activityTitle,
+        ...resourceParams,
       },
     } as any);
   };
@@ -369,7 +387,7 @@ export default function ActivityDetailScreen() {
                         >
                           <View style={{ flex: 1 }}>
                             <Text style={styles.resourceMeta}>
-                              {res.type} · {res.duration}
+                              {formatResourceMeta(res)}
                             </Text>
                             <Text style={styles.resourceTitle}>{res.title}</Text>
                           </View>
@@ -409,7 +427,7 @@ export default function ActivityDetailScreen() {
                 activeOpacity={0.85}
               >
                 <Feather name="help-circle" size={16} color="#174A62" />
-                <Text style={styles.evalTopicButtonText}>Practicar o evaluar esta actividad</Text>
+                <Text style={styles.evalTopicButtonText}>Evaluar esta actividad</Text>
               </TouchableOpacity>
             </View>
           ) : null}
@@ -424,7 +442,8 @@ export default function ActivityDetailScreen() {
 
         <ActivityDifficultyCard
           selectedTag={selectedDifficultyTag}
-          onSelectTag={setSelectedDifficultyTag}
+          // Tocar la opción ya marcada la quita: la dificultad es opcional.
+          onSelectTag={(tag) => setSelectedDifficultyTag((prev) => (prev === tag ? '' : tag))}
           notes={difficultyNotes}
           onChangeNotes={setDifficultyNotes}
         />

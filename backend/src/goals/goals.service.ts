@@ -26,6 +26,7 @@ import { SubmitEvaluationDto } from './dto/submit-evaluation.dto';
 import { CheckEvaluationAnswerDto } from './dto/check-evaluation-answer.dto';
 import { AddReinforcementDto } from './dto/add-reinforcement.dto';
 import { LearningStoreService, ReplanProposalPlan } from '../learning/learning-store.service';
+import { VideoService } from '../learning/video.service';
 import {
   RecommendationDiagnostic,
   ReplanAlternativesResponse,
@@ -76,6 +77,8 @@ export class GoalsService {
     private dataSource: DataSource,
     // Persistencia del Sprint 5. Opcional: sin ella se responde como antes (solo IA).
     @Optional() private learningStore?: LearningStoreService,
+    // Video real de YouTube para los recursos de video. Opcional por la misma razón.
+    @Optional() private videoService?: VideoService,
   ) {}
 
   private calculateSequentialDates(
@@ -1484,6 +1487,28 @@ export class GoalsService {
     return stored ?? generated;
   }
 
+  /** `stored`: los recursos vienen de la base, así que el video encontrado se guarda en ellos. */
+  private async attachVideos(
+    resources: LearningResourceItem[],
+    topic: string,
+    stored = false,
+  ): Promise<LearningResourceItem[]> {
+    if (!this.videoService) return resources;
+    const store = this.learningStore;
+    return this.videoService.attachVideos(
+      resources,
+      topic,
+      stored && store
+        ? (item) =>
+            store.safely(
+              'Guardar video',
+              () => store.saveResourceVideo(Number(item.id), item),
+              undefined,
+            )
+        : undefined,
+    );
+  }
+
   // HU-05, HU-38: Consultar recursos de aprendizaje del objetivo
   async getGoalResources(userId: number, goalId: number): Promise<LearningResourceItem[]> {
     const goal = await this.findOneByUser(userId, goalId);
@@ -1503,10 +1528,13 @@ export class GoalsService {
         async () => ((await store.hasGoalResources(goalId)) ? store.loadGoalResources(goalId) : []),
         [] as LearningResourceItem[],
       );
-      if (saved.length) return saved;
+      if (saved.length) return this.attachVideos(saved, goal.title, true);
     }
 
-    const generated = await this.aiService.generateLearningResources(goalId, goal.title, stageNames);
+    const generated = await this.attachVideos(
+      await this.aiService.generateLearningResources(goalId, goal.title, stageNames),
+      goal.title,
+    );
     if (!store) return generated;
     const stored = await store.safely(
       'Guardar recursos',
@@ -1523,6 +1551,7 @@ export class GoalsService {
   async getGoalEvaluation(
     userId: number,
     goalId: number,
+    activityId?: number,
   ): Promise<PublicQuizQuestionItem[]> {
     const goal = await this.findOneByUser(userId, goalId);
     if (!goal) {
@@ -1531,12 +1560,25 @@ export class GoalsService {
 
     const stageNames = goal.stages?.map((s) => s.name) || [];
 
+    let activity: { title: string; stageName: string; description?: string } | undefined;
+    if (activityId !== undefined) {
+      for (const stage of goal.stages ?? []) {
+        const found = stage.activities?.find((a) => a.activity_id === activityId);
+        if (found) {
+          activity = { title: found.title, stageName: stage.name, description: found.description };
+        }
+      }
+      if (!activity) {
+        throw new NotFoundException(`La actividad con ID ${activityId} no existe en este objetivo`);
+      }
+    }
+
     // Sprint 5: el cuestionario se guarda en la base (ASSESSMENT) para calificar contra
     // las mismas preguntas aunque el backend se reinicie; si hay uno sin responder
     // (ultimos 7 dias) se reutiliza. Nunca se envian las respuestas correctas a la app.
     const store = this.learningStore;
     if (store) {
-      const open = await store.safely('Leer evaluacion abierta', () => store.loadOpenAssessment(goalId, userId), null);
+      const open = await store.safely('Leer evaluacion abierta', () => store.loadOpenAssessment(goalId, userId, activityId), null);
       if (open) return this.toPublicQuiz(open);
     }
 
@@ -1544,12 +1586,13 @@ export class GoalsService {
       goalId,
       goal.title,
       stageNames,
+      activity,
     );
 
     if (store) {
       const stored = await store.safely(
         'Guardar evaluacion',
-        () => store.saveAssessment(goalId, questions),
+        () => store.saveAssessment(goalId, questions, activityId),
         [] as QuizQuestionItem[],
       );
       if (stored.length) return this.toPublicQuiz(stored);

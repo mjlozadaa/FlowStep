@@ -90,6 +90,15 @@ export interface GoalKnowledgeResponse {
   };
 }
 
+export interface LearningVideo {
+  video_id: string;
+  title: string;
+  channel: string;
+  url: string;
+  thumbnail_url: string;
+  duration_text: string;
+}
+
 export interface LearningResourceItem {
   id: string;
   type: 'LECTURA' | 'VÍDEO' | 'PRÁCTICA';
@@ -104,10 +113,10 @@ export interface LearningResourceItem {
   key_points?: string[];
   reading_content?: string;
   practical_example?: string;
-  video_timestamps?: { time: string; title: string }[];
   practice_steps?: string[];
   code_snippet?: string;
   challenge_title?: string;
+  video?: LearningVideo;
 }
 
 export interface QuizOption {
@@ -710,20 +719,15 @@ export class AiService {
         {
           "id": "2",
           "type": "VÍDEO",
-          "duration": "12 min",
+          "duration": "",
           "title": "Tutorial en vídeo: Nombre del tema",
           "category": "Categoría",
           "badge_text": "Recomendado",
           "icon_name": "play",
           "summary": "Explicación audiovisual paso a paso de los aspectos operativos más importantes...",
           "key_points": [
-            "Demostración guiada del proceso",
-            "Errores comunes y cómo evitarlos"
-          ],
-          "video_timestamps": [
-            { "time": "00:00", "title": "Introducción y fundamentos" },
-            { "time": "03:45", "title": "Demostración paso a paso" },
-            { "time": "08:30", "title": "Buenas prácticas y aplicación real" }
+            "Tema concreto que el video debería explicar",
+            "Otro tema o error común que debería cubrir"
           ]
         },
         {
@@ -747,6 +751,7 @@ export class AiService {
           ]
         }
       ]
+      IMPORTANTE: No elijas tú el video del recurso VÍDEO: la app lo busca en YouTube a partir del título. No inventes duración, capítulos ni marcas de tiempo; usa key_points para indicar los temas concretos que el video elegido debería explicar.
       IMPORTANTE: Para el recurso PRÁCTICA, NO generes comandos de terminal bash ni código informático a menos que el objetivo sea explícitamente programación; genera pasos prácticos y retos accionables para cualquier meta.
     `;
 
@@ -756,7 +761,7 @@ export class AiService {
         return parsed.map((item, idx) => ({
           id: String(idx + 1),
           type: item.type || 'LECTURA',
-          duration: item.duration || '10 min',
+          duration: item.type === 'VÍDEO' ? '' : item.duration || '10 min',
           title: item.title || `Recurso ${idx + 1}`,
           category: item.category || 'Aprendizaje',
           badge_text: item.badge_text || 'Recomendado',
@@ -777,14 +782,6 @@ export class AiService {
                   `Fundamentos y terminología básica de ${item.category || goalTitle}.`,
                   'Buenas prácticas y flujo de trabajo recomendado.',
                   'Cómo aplicar este concepto en tus actividades planificadas.',
-                ],
-          video_timestamps:
-            Array.isArray(item.video_timestamps) && item.video_timestamps.length > 0
-              ? item.video_timestamps
-              : [
-                  { time: '00:00', title: `Introducción a ${item.title}` },
-                  { time: '04:15', title: 'Explicación y demostración práctica' },
-                  { time: '09:30', title: 'Puntos clave y resumen' },
                 ],
           practice_steps:
             Array.isArray(item.practice_steps) && item.practice_steps.length > 0
@@ -826,7 +823,7 @@ export class AiService {
       {
         id: '2',
         type: 'VÍDEO',
-        duration: '15 min',
+        duration: '',
         title: `Tutorial en vídeo: ${t2}`,
         category: t2,
         badge_text: 'Recomendado',
@@ -836,12 +833,6 @@ export class AiService {
           'Demostración visual y flujo de trabajo guiado.',
           'Resolución de casos y ejemplos reales.',
           'Recomendaciones para afianzar el aprendizaje.',
-        ],
-        video_timestamps: [
-          { time: '00:00', title: `Introducción a ${t2}` },
-          { time: '04:15', title: 'Demostración práctica paso a paso' },
-          { time: '09:30', title: 'Errores comunes y optimización' },
-          { time: '13:50', title: 'Resumen y conclusiones clave' },
         ],
       },
       {
@@ -875,16 +866,24 @@ export class AiService {
     goalId: number,
     goalTitle: string,
     stageNames: string[] = [],
+    activity?: { title: string; stageName: string; description?: string },
   ): Promise<QuizQuestionItem[]> {
     const stageContext =
       stageNames && stageNames.length > 0
         ? `Las etapas y conceptos del plan son: ${stageNames.join(', ')}.`
         : '';
 
-    const prompt = `
-      Para el objetivo: "${goalTitle}".
+    // Desde una actividad se evalúa solo su tema; desde Aprender, el objetivo completo.
+    const scope = activity
+      ? `Para la actividad "${activity.title}" de la etapa "${activity.stageName}", dentro del objetivo "${goalTitle}".
+      ${activity.description ? `Descripción de la actividad: ${activity.description}` : ''}
+      Crea 5 preguntas de opción múltiple (A, B, C) con una sola respuesta correcta y explicación, que evalúen únicamente el tema de esta actividad (conceptos, errores frecuentes y aplicación práctica). No preguntes sobre temas de otras actividades o etapas.`
+      : `Para el objetivo: "${goalTitle}".
       ${stageContext}
-      Crea 5 preguntas diagnósticas de opción múltiple (A, B, C) con una sola respuesta correcta y explicación, específicas para evaluar progresivamente los conceptos de este objetivo (conceptos fundamentales, metodología, resolución de errores, buenas prácticas y aplicación práctica).
+      Crea 5 preguntas diagnósticas de opción múltiple (A, B, C) con una sola respuesta correcta y explicación, específicas para evaluar progresivamente los conceptos de este objetivo (conceptos fundamentales, metodología, resolución de errores, buenas prácticas y aplicación práctica).`;
+
+    const prompt = `
+      ${scope}
       Devuelve ESTRICTAMENTE un array JSON con:
       [
         {
@@ -924,8 +923,10 @@ export class AiService {
       // Fallback
     }
 
-    const firstTopic = stageNames[0] || goalTitle;
-    const secondTopic = stageNames[1] || `Desarrollo de ${goalTitle}`;
+    const firstTopic = activity?.title ?? (stageNames[0] || goalTitle);
+    const secondTopic = activity
+      ? `Aplicación de ${activity.title}`
+      : stageNames[1] || `Desarrollo de ${goalTitle}`;
     return [
       {
         id: 1,

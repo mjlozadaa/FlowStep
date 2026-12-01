@@ -27,6 +27,7 @@ import { ScheduleReason } from './enums/schedule-reason.enum';
 import { getAppDateString } from '../common/utils/date.utils';
 import { AiService, LearningResourceItem } from '../ai/ai.service';
 import { LearningStoreService } from '../learning/learning-store.service';
+import { VideoService } from '../learning/video.service';
 
 @Injectable()
 export class ActivitiesService {
@@ -46,6 +47,8 @@ export class ActivitiesService {
     private aiService: AiService,
     // Persistencia del Sprint 5. Opcional: sin ella se responde como antes (solo IA).
     @Optional() private learningStore?: LearningStoreService,
+    // Video real de YouTube para los recursos de video. Opcional por la misma razón.
+    @Optional() private videoService?: VideoService,
   ) {}
 
   private findOwnedActivity(
@@ -695,6 +698,28 @@ export class ActivitiesService {
     };
   }
 
+  /** `stored`: los recursos vienen de la base, así que el video encontrado se guarda en ellos. */
+  private async attachVideos(
+    resources: LearningResourceItem[],
+    topic: string,
+    stored = false,
+  ): Promise<LearningResourceItem[]> {
+    if (!this.videoService) return resources;
+    const store = this.learningStore;
+    return this.videoService.attachVideos(
+      resources,
+      topic,
+      stored && store
+        ? (item) =>
+            store.safely(
+              'Guardar video',
+              () => store.saveResourceVideo(Number(item.id), item),
+              undefined,
+            )
+        : undefined,
+    );
+  }
+
   async getActivityResources(userId: number, activityId: number) {
     const activity = await this.activitiesRepository.findOne({
       where: {
@@ -716,10 +741,15 @@ export class ActivitiesService {
     let resources: LearningResourceItem[] = store
       ? await store.safely('Leer recursos de la actividad', () => store.loadActivityResources(activity.activity_id), [] as LearningResourceItem[])
       : [];
-    if (!resources.length) {
-      const generated = await this.aiService.generateLearningResources(
-        activity.stage.goal.goal_id,
-        `${activity.title} (${activity.stage.goal.title})`,
+    if (resources.length) {
+      resources = await this.attachVideos(resources, activity.stage.goal.title, true);
+    } else {
+      const generated = await this.attachVideos(
+        await this.aiService.generateLearningResources(
+          activity.stage.goal.goal_id,
+          `${activity.title} (${activity.stage.goal.title})`,
+        ),
+        activity.stage.goal.title,
       );
       resources = generated;
       if (store) {

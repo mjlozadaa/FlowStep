@@ -15,6 +15,7 @@ import { BrandHeader } from '@/components/ui/BrandHeader';
 import { useAuth } from '@/contexts/auth-context';
 import { getGoalsOverview, GoalOverviewItem, getGoalById } from '@/services/api/goals';
 import {
+  formatResourceMeta,
   getGoalKnowledge,
   getGoalResources,
   GoalKnowledgeResponse,
@@ -197,12 +198,6 @@ export default function LearningScreen() {
               'Resolución de errores frecuentes.',
               'Consejos para maximizar la retención.',
             ],
-            video_timestamps: [
-              { time: '00:00', title: `Introducción a ${goalTitle}` },
-              { time: '03:30', title: 'Flujo de trabajo y demostración' },
-              { time: '07:45', title: 'Resolución de errores comunes' },
-              { time: '11:10', title: 'Resumen y conclusiones' },
-            ],
           },
           {
             id: '3',
@@ -381,8 +376,8 @@ export default function LearningScreen() {
                           readingContent: res.reading_content || '',
                           practicalExample: res.practical_example || '',
                           resourceKeyPoints: res.key_points ? JSON.stringify(res.key_points) : '',
-                          videoTimestamps: res.video_timestamps ? JSON.stringify(res.video_timestamps) : '',
                           practiceSteps: res.practice_steps ? JSON.stringify(res.practice_steps) : '',
+                          resourceVideo: res.video ? JSON.stringify(res.video) : '',
                           challengeTitle: res.challenge_title || res.title,
                         },
                       } as any)
@@ -392,7 +387,7 @@ export default function LearningScreen() {
                       <Feather name={iconName} size={20} color="#174A62" />
                     </View>
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.resourceType}>{res.type} · {res.duration}</Text>
+                      <Text style={styles.resourceType}>{formatResourceMeta(res)}</Text>
                       <Text style={styles.resourceTitle}>{res.title}</Text>
                       <View style={styles.resourceFooterRow}>
                         <Text style={styles.resourceCategory}>{res.category}</Text>

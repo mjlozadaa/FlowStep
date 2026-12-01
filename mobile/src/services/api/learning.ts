@@ -21,6 +21,15 @@ export interface GoalKnowledgeResponse {
   };
 }
 
+export interface LearningVideo {
+  video_id: string;
+  title: string;
+  channel: string;
+  url: string;
+  thumbnail_url: string;
+  duration_text: string;
+}
+
 export interface LearningResourceItem {
   id: string;
   type: 'LECTURA' | 'VÍDEO' | 'PRÁCTICA' | 'EJERCICIO';
@@ -34,11 +43,27 @@ export interface LearningResourceItem {
   key_points?: string[];
   reading_content?: string;
   practical_example?: string;
-  video_timestamps?: { time: string; title: string }[];
   practice_steps?: string[];
   challenge_title?: string;
   deliverable?: string;
   code_snippet?: string;
+  video?: LearningVideo;
+}
+
+/**
+ * Un video solo muestra duración cuando hay un video real de YouTube asignado;
+ * sin él, la app abre una búsqueda.
+ */
+export function formatResourceMeta({
+  type,
+  duration,
+  video,
+}: {
+  type: string;
+  duration: string;
+  video?: LearningVideo;
+}): string {
+  return type === 'VÍDEO' && !video ? `${type} · YouTube` : `${type} · ${duration}`;
 }
 
 export interface QuizQuestionOption {
@@ -114,8 +139,10 @@ export async function getGoalResources(
 export async function getGoalEvaluation(
   goalId: number,
   token: string,
+  activityId?: number,
 ): Promise<QuizQuestionItem[]> {
-  return apiRequest<QuizQuestionItem[]>(`/goals/${goalId}/evaluation`, {
+  const query = activityId ? `?activity_id=${activityId}` : '';
+  return apiRequest<QuizQuestionItem[]>(`/goals/${goalId}/evaluation${query}`, {
     method: 'GET',
     token,
   });
