@@ -2,7 +2,6 @@ import { Feather } from '@expo/vector-icons';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import {
-  ActivityIndicator,
   BackHandler,
   ScrollView,
   StyleSheet,
@@ -134,8 +133,13 @@ export default function GoalSuccessScreen() {
             <View style={styles.headerSpacer} />
           </View>
 
-          {/* Caja animada que cambia a X roja si no está confirmado */}
-          <SuccessAnimationBox isError={!isConfirmed} />
+          {/* Cargando mientras se consulta; después, check o X roja si no se confirmó.
+              La key reinicia la animación de entrada al llegar el resultado. */}
+          <SuccessAnimationBox
+            key={isScreenLoading ? 'loading' : 'result'}
+            isLoading={isScreenLoading}
+            isError={!isConfirmed}
+          />
 
           <GoalSuccessHeader
             isLoading={isScreenLoading}
@@ -145,9 +149,6 @@ export default function GoalSuccessScreen() {
             isReplan={isReplan}
           />
 
-          {isScreenLoading ? (
-            <ActivityIndicator size="small" color="#174A62" />
-          ) : null}
           {displayLoadError && !isScreenLoading ? (
             <Text style={styles.errorText}>{displayLoadError}</Text>
           ) : null}

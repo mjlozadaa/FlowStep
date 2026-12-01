@@ -20,7 +20,7 @@ export function GoalSuccessHeader({
     : isReplan
       ? 'PLAN ADAPTADO EXITOSAMENTE'
       : isConfirmed
-        ? 'PRIMER PASO COMPLETADO'
+        ? 'ACTIVIDAD COMPLETADA'
         : 'ESTADO NO CONFIRMADO';
 
   const titleText = isLoading
