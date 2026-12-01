@@ -86,6 +86,22 @@ function parseInitialDate(rawDate?: string, rawTime?: string): Date {
   return now;
 }
 
+/** Fecha propuesta para una actividad nueva: mañana a las 18:00. */
+function defaultNewDate(): Date {
+  const date = new Date();
+  date.setDate(date.getDate() + 1);
+  date.setHours(18, 0, 0, 0);
+  return date;
+}
+
+function toScheduleValues(date: Date) {
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return {
+    scheduled_date: `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`,
+    start_time: `${pad(date.getHours())}:${pad(date.getMinutes())}`,
+  };
+}
+
 export default function StageDetailScreen() {
   const params = useLocalSearchParams<{
     stageId?: string;
@@ -109,6 +125,9 @@ export default function StageDetailScreen() {
   // Form states (Nueva actividad)
   const [newTitle, setNewTitle] = useState('');
   const [newDesc, setNewDesc] = useState('');
+  const [newDateValue, setNewDateValue] = useState<Date>(defaultNewDate);
+  const [showNewPicker, setShowNewPicker] = useState(false);
+  const [newPickerMode, setNewPickerMode] = useState<'date' | 'time'>('date');
 
   // Form states (Edición con DateTimePicker)
   const [editTitle, setEditTitle] = useState('');
@@ -240,19 +259,32 @@ export default function StageDetailScreen() {
     setSuccessMessage(null);
     setIsSubmitting(true);
     try {
-      await createStageActivity(stageId, token, {
+      const created = await createStageActivity(stageId, token, {
         title: newTitle.trim(),
         description: newDesc.trim() || undefined,
         type: 'practice',
         estimated_minutes: 30,
       });
+      // La fecha se guarda aparte: sin ella no aparece en agenda ni calendario ni avisa.
+      let scheduled = true;
+      try {
+        await rescheduleActivity(created.activity_id, token, toScheduleValues(newDateValue));
+      } catch {
+        scheduled = false;
+      }
       const refreshed = await loadStageActivities(stageId, token);
       setActivities(refreshed.activities);
       setIsLoadingError(refreshed.scheduleError);
       setNewTitle('');
       setNewDesc('');
       setAddModalVisible(false);
-      setSuccessMessage('Actividad agregada y sincronizada.');
+      if (scheduled) {
+        setSuccessMessage('Actividad agregada y sincronizada.');
+      } else {
+        setErrorMessage(
+          'La actividad se agregó, pero no se pudo guardar su fecha. Edítala para asignarla.',
+        );
+      }
     } catch (error) {
       setErrorMessage(
         error instanceof Error ? error.message : 'No se pudo guardar la actividad.',
@@ -487,7 +519,11 @@ export default function StageDetailScreen() {
             {/* Botón Agregar Actividad */}
             <TouchableOpacity
               style={styles.addActivityButton}
-              onPress={() => setAddModalVisible(true)}
+              onPress={() => {
+                setNewDateValue(defaultNewDate());
+                setShowNewPicker(false);
+                setAddModalVisible(true);
+              }}
               activeOpacity={0.85}
             >
               <Feather name="plus" size={18} color="#FFFFFF" />
@@ -522,6 +558,66 @@ export default function StageDetailScreen() {
             multiline
             placeholderTextColor="#94A3B8"
           />
+
+          <Text style={styles.inputLabel}>Fecha y hora</Text>
+          <View style={styles.pickerRow}>
+            <TouchableOpacity
+              style={styles.pickerButton}
+              onPress={() => {
+                setNewPickerMode('date');
+                setShowNewPicker(true);
+              }}
+            >
+              <Feather name="calendar" size={16} color="#174A62" />
+              <Text style={styles.pickerButtonText}>
+                {newDateValue.toLocaleDateString('es-ES', {
+                  day: '2-digit',
+                  month: 'short',
+                  year: 'numeric',
+                })}
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.pickerButton}
+              onPress={() => {
+                setNewPickerMode('time');
+                setShowNewPicker(true);
+              }}
+            >
+              <Feather name="clock" size={16} color="#174A62" />
+              <Text style={styles.pickerButtonText}>
+                {newDateValue.toLocaleTimeString('es-ES', {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          {showNewPicker ? (
+            <View style={styles.pickerContainer}>
+              <DateTimePicker
+                value={newDateValue}
+                mode={newPickerMode}
+                display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+                minimumDate={newPickerMode === 'date' ? new Date() : undefined}
+                onChange={(_event: DateTimePickerEvent, selected?: Date) => {
+                  if (Platform.OS === 'android') setShowNewPicker(false);
+                  if (selected) setNewDateValue(selected);
+                }}
+                locale="es-ES"
+              />
+              {Platform.OS === 'ios' ? (
+                <TouchableOpacity
+                  style={styles.iosConfirmBtn}
+                  onPress={() => setShowNewPicker(false)}
+                >
+                  <Text style={styles.iosConfirmText}>Confirmar</Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+          ) : null}
 
           <TouchableOpacity
             style={styles.modalPrimaryBtn}

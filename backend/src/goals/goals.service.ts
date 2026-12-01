@@ -510,6 +510,24 @@ export class GoalsService {
       0,
     );
 
+    // HU-19, HU-21: una actividad con un incumplimiento registrado que sigue sin
+    // completarse cuenta como "no completada" y deja de contar como pendiente.
+    const missedRows = await this.goalsRepository.query(
+      `SELECT a.status, COUNT(a.activity_id)::integer AS count
+       FROM "ACTIVITY" a
+       JOIN "STAGE" s ON s.stage_id = a.stage_id
+       WHERE s.goal_id = $1 AND a.deleted_at IS NULL AND a.status IN ('pending', 'in_progress')
+         AND EXISTS (SELECT 1 FROM "ACTIVITY_SCHEDULE" sc
+                     JOIN "SCHEDULE_MISS" m ON m.schedule_id = sc.schedule_id
+                     WHERE sc.activity_id = a.activity_id)
+       GROUP BY a.status`,
+      [goalId],
+    );
+    (missedRows ?? []).forEach((row: any) => {
+      statusCounts[row.status] -= Number(row.count);
+      statusCounts.skipped += Number(row.count);
+    });
+
     return {
       goal_id: goal.goal_id,
       goal_title: goal.title,

@@ -86,8 +86,10 @@ export default function HomeScreen() {
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'BUENOS DÍAS' : hour < 19 ? 'BUENAS TARDES' : 'BUENAS NOCHES';
 
-  // Es la entrada a Recomendación y Comparar propuestas: se muestra aunque vayas al día.
-  const showRecommendation = Boolean(personalizedRec && personalizedRec.goal_id > 0);
+  // Solo con retraso: el backend prioriza el objetivo atrasado y marca como 'info' el que va al día.
+  const showRecommendation = Boolean(
+    personalizedRec && personalizedRec.goal_id > 0 && personalizedRec.alert_level !== 'info',
+  );
 
   const handleTogglePriority = () => {
     setPrioritySort((prev) => {
