@@ -25,6 +25,13 @@ BEGIN
     VALUES (p_activity, 'pending', 'completed', pg_temp.at_noon(p_offset));
 END $$;
 
+CREATE FUNCTION pg_temp.uncheck(p_activity INTEGER, p_offset INTEGER) RETURNS VOID LANGUAGE plpgsql AS $$
+BEGIN
+    UPDATE "ACTIVITY" SET status = 'pending' WHERE activity_id = p_activity;
+    INSERT INTO "ACTIVITY_STATUS_HISTORY" (activity_id, previous_status, new_status, changed_at)
+    VALUES (p_activity, 'completed', 'pending', pg_temp.at_noon(p_offset) + INTERVAL '1 minute');
+END $$;
+
 CREATE FUNCTION pg_temp.fresh_stage(p_name TEXT, OUT o_user INTEGER, OUT o_goal INTEGER, OUT o_stage INTEGER)
 LANGUAGE plpgsql AS $$
 BEGIN
@@ -76,10 +83,10 @@ BEGIN
     PERFORM pg_temp.expect('dos en un dia', t.o_user, 3, 3, 'done');
 
     -- 5. Desmarcar lo unico de hoy devuelve el dia a pendiente.
-    UPDATE "ACTIVITY" a2 SET status = 'pending'
+    PERFORM pg_temp.uncheck(sc.activity_id, 0)
     FROM "ACTIVITY_SCHEDULE" sc
-    WHERE sc.activity_id = a2.activity_id AND a2.stage_id = t.o_stage
-      AND sc.scheduled_date = fn_streak_today();
+    JOIN "ACTIVITY" a2 ON a2.activity_id = sc.activity_id
+    WHERE a2.stage_id = t.o_stage AND sc.scheduled_date = fn_streak_today();
     PERFORM pg_temp.expect('desmarcar', t.o_user, 2, 2, 'pending');
 
     -- 6. Un dia programado que paso sin cumplirse corta; la mejor racha se conserva.
@@ -229,6 +236,63 @@ BEGIN
             RAISE EXCEPTION 'insignias: puntaje perfecto incorrecto tras el intento % (hay %)', a, n;
         END IF;
     END LOOP;
+
+    -- 21. Desmarcar hoy una actividad hecha hace dias no borra ese dia.
+    t := pg_temp.fresh_stage('desmarcar-viejo');
+    PERFORM pg_temp.complete(pg_temp.planned(t.o_stage, -3), -3);
+    a := pg_temp.planned(t.o_stage, -2);
+    PERFORM pg_temp.complete(a, -2);
+    PERFORM pg_temp.complete(pg_temp.planned(t.o_stage, -1), -1);
+    PERFORM pg_temp.uncheck(a, 0);
+    PERFORM pg_temp.expect('desmarcar algo viejo', t.o_user, 3, 3, 'rest');
+
+    -- 22. Volver a marcarla hoy lo deja igual: no suma el dia de hoy.
+    UPDATE "ACTIVITY" SET status = 'completed' WHERE activity_id = a;
+    INSERT INTO "ACTIVITY_STATUS_HISTORY" (activity_id, previous_status, new_status, changed_at)
+    VALUES (a, 'pending', 'completed', pg_temp.at_noon(0) + INTERVAL '2 minutes');
+    PERFORM pg_temp.expect('volver a marcar algo viejo', t.o_user, 3, 3, 'rest');
+
+    -- 23. Algo adelantado y desmarcado despues no convierte su dia programado en fallo.
+    t := pg_temp.fresh_stage('adelantada-desmarcada');
+    a := pg_temp.planned(t.o_stage, -1);
+    PERFORM pg_temp.complete(a, -3);
+    PERFORM pg_temp.uncheck(a, 0);
+    PERFORM pg_temp.expect('adelantada y desmarcada', t.o_user, 1, 1, 'rest');
+
+    -- 24. Borrar lo pendiente no da etapa ni meta.
+    t := pg_temp.fresh_stage('borrar-pendientes');
+    FOR n IN 1..10 LOOP
+        a := pg_temp.planned(t.o_stage, n);
+        IF n = 1 THEN
+            PERFORM pg_temp.complete(a, 0);
+        ELSE
+            UPDATE "ACTIVITY" SET deleted_at = CURRENT_TIMESTAMP WHERE activity_id = a;
+        END IF;
+    END LOOP;
+    PERFORM fn_award_achievements(t.o_user);
+    IF EXISTS (SELECT 1 FROM "USER_ACHIEVEMENT"
+                WHERE user_id = t.o_user AND code IN ('stage_complete', 'goal_complete')) THEN
+        RAISE EXCEPTION 'insignias: borrar 9 de 10 actividades dio etapa o meta';
+    END IF;
+
+    -- 25. Con 8 de 10 hechas y 2 borradas si se ganan, y lo agregado a mano no cuenta en contra.
+    t := pg_temp.fresh_stage('borrar-pocas');
+    FOR n IN 1..10 LOOP
+        a := pg_temp.planned(t.o_stage, n);
+        IF n <= 8 THEN
+            PERFORM pg_temp.complete(a, 0);
+        ELSE
+            UPDATE "ACTIVITY" SET deleted_at = CURRENT_TIMESTAMP WHERE activity_id = a;
+        END IF;
+    END LOOP;
+    FOR n IN 1..5 LOOP
+        INSERT INTO "ACTIVITY" (stage_id, title, type, origin, deleted_at)
+        VALUES (t.o_stage, 'por error', 'practice', 'manual', CURRENT_TIMESTAMP);
+    END LOOP;
+    PERFORM fn_award_achievements(t.o_user);
+    SELECT COUNT(*) INTO n FROM "USER_ACHIEVEMENT"
+     WHERE user_id = t.o_user AND code IN ('stage_complete', 'goal_complete');
+    IF n <> 2 THEN RAISE EXCEPTION 'insignias: con 8 de 10 hechas se esperaban etapa y meta, hay %', n; END IF;
 
     RAISE NOTICE 'Rachas y logros: todas las pruebas pasaron';
 END $$;

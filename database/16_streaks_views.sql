@@ -37,15 +37,31 @@ LEFT JOIN LATERAL (
 ) h ON TRUE
 WHERE a.status = 'completed';
 
--- Dias cumplidos: una actividad completada ese dia o una sesion de trabajo
--- registrada ese mismo dia (una sesion antedatada no rellena el pasado).
+-- Dias en que se hizo cada actividad: ese dia empezo sin completar y termino
+-- completada. Asi, desmarcarla otro dia no borra un dia ya cumplido, desmarcarla
+-- el mismo dia si lo quita, y desmarcar y volver a marcar algo que ya estaba
+-- hecho no suma el dia de hoy.
+CREATE OR REPLACE VIEW v_streak_activity_days AS
+SELECT activity_id, day
+FROM (
+    SELECT activity_id,
+           fn_streak_day(changed_at) AS day,
+           (array_agg(previous_status ORDER BY changed_at, activity_status_history_id))[1] AS status_at_start,
+           (array_agg(new_status ORDER BY changed_at DESC, activity_status_history_id DESC))[1] AS status_at_end
+    FROM "ACTIVITY_STATUS_HISTORY"
+    GROUP BY activity_id, fn_streak_day(changed_at)
+) per_day
+WHERE status_at_start <> 'completed' AND status_at_end = 'completed';
+
+-- Dias cumplidos: se hizo una actividad ese dia o se registro una sesion de trabajo
+-- ese mismo dia (una sesion antedatada no rellena el pasado).
 CREATE OR REPLACE VIEW v_user_fulfilled_days AS
 SELECT g.user_id, c.day
-FROM v_streak_activity_completion c
+FROM v_streak_activity_days c
 JOIN "ACTIVITY" a ON a.activity_id = c.activity_id
 JOIN "STAGE" s ON s.stage_id = a.stage_id
 JOIN "GOAL" g ON g.goal_id = s.goal_id
-WHERE c.from_history AND c.day <= fn_streak_today()
+WHERE c.day <= fn_streak_today()
 UNION
 SELECT g.user_id, w.session_date
 FROM "WORK_SESSION" w
@@ -71,10 +87,17 @@ WHERE fn_streak_day(sc.created_at) <= sc.scheduled_date
         AND fn_streak_day(newer.created_at) <= sc.scheduled_date)
   AND (a.deleted_at IS NULL OR fn_streak_day(a.deleted_at) > sc.scheduled_date)
   AND (g.deleted_at IS NULL OR fn_streak_day(g.deleted_at) > sc.scheduled_date)
-  -- no estaba ya completada de antes
-  AND NOT EXISTS (
-      SELECT 1 FROM v_streak_activity_completion c
-      WHERE c.activity_id = a.activity_id AND c.day < sc.scheduled_date)
+  -- no estaba ya completada al empezar ese dia (aunque despues se desmarcara)
+  AND COALESCE(
+      (SELECT h.new_status FROM "ACTIVITY_STATUS_HISTORY" h
+        WHERE h.activity_id = a.activity_id AND fn_streak_day(h.changed_at) < sc.scheduled_date
+        ORDER BY h.changed_at DESC, h.activity_status_history_id DESC LIMIT 1),
+      (SELECT h.previous_status FROM "ACTIVITY_STATUS_HISTORY" h
+        WHERE h.activity_id = a.activity_id
+        ORDER BY h.changed_at, h.activity_status_history_id LIMIT 1),
+      CASE WHEN a.status = 'completed' AND a.completed_at::date < sc.scheduled_date
+           THEN 'completed'::"ACTIVITY_status_enum" ELSE 'pending'::"ACTIVITY_status_enum" END
+  ) <> 'completed'
   -- el objetivo no estaba pausado ni archivado al terminar ese dia
   AND COALESCE(
       (SELECT gh.new_status FROM "GOAL_STATUS_HISTORY" gh
@@ -174,39 +197,49 @@ BEGIN
     WHERE c.threshold IS NOT NULL
     ON CONFLICT DO NOTHING;
 
-    -- Etapa superada: una por etapa.
+    -- Etapa superada: una por etapa. Todo lo que queda debe estar completado, y lo
+    -- completado debe ser al menos el 80% del plan: borrar lo pendiente no es hacerlo.
+    -- Lo que la persona agrego a mano y luego borro no cuenta en contra.
     INSERT INTO "USER_ACHIEVEMENT" (user_id, code, stage_id, context, earned_on, seen_at)
     SELECT p_user_id, 'stage_complete', done.stage_id,
            jsonb_build_object('stage_name', done.name, 'goal_title', done.title),
            done.day,
            CASE WHEN done.day < v_today - 1 THEN CURRENT_TIMESTAMP END
     FROM (
-        SELECT s.stage_id, s.name, g.title, COALESCE(MAX(c.day), v_today) AS day
+        SELECT s.stage_id, s.name, g.title,
+               COALESCE(MAX(c.day) FILTER (WHERE a.deleted_at IS NULL), v_today) AS day
         FROM "STAGE" s
         JOIN "GOAL" g ON g.goal_id = s.goal_id
-        JOIN "ACTIVITY" a ON a.stage_id = s.stage_id AND a.deleted_at IS NULL
+        JOIN "ACTIVITY" a ON a.stage_id = s.stage_id
         LEFT JOIN v_streak_activity_completion c ON c.activity_id = a.activity_id
         WHERE g.user_id = p_user_id AND g.deleted_at IS NULL
         GROUP BY s.stage_id, s.name, g.title
-        HAVING BOOL_AND(a.status = 'completed')
+        HAVING COUNT(*) FILTER (WHERE a.deleted_at IS NULL) > 0
+           AND BOOL_AND(a.status = 'completed') FILTER (WHERE a.deleted_at IS NULL)
+           AND COUNT(*) FILTER (WHERE a.status = 'completed')
+               >= 0.8 * COUNT(*) FILTER (WHERE a.status = 'completed' OR a.deleted_at IS NULL OR a.origin <> 'manual')
     ) done
     ON CONFLICT DO NOTHING;
 
-    -- Meta alcanzada: una por objetivo.
+    -- Meta alcanzada: una por objetivo, con la misma regla que las etapas.
     INSERT INTO "USER_ACHIEVEMENT" (user_id, code, goal_id, context, earned_on, seen_at)
     SELECT p_user_id, 'goal_complete', done.goal_id,
            jsonb_build_object('goal_title', done.title),
            done.day,
            CASE WHEN done.day < v_today - 1 THEN CURRENT_TIMESTAMP END
     FROM (
-        SELECT g.goal_id, g.title, COALESCE(MAX(c.day), v_today) AS day
+        SELECT g.goal_id, g.title,
+               COALESCE(MAX(c.day) FILTER (WHERE a.deleted_at IS NULL), v_today) AS day
         FROM "GOAL" g
         JOIN "STAGE" s ON s.goal_id = g.goal_id
-        JOIN "ACTIVITY" a ON a.stage_id = s.stage_id AND a.deleted_at IS NULL
+        JOIN "ACTIVITY" a ON a.stage_id = s.stage_id
         LEFT JOIN v_streak_activity_completion c ON c.activity_id = a.activity_id
         WHERE g.user_id = p_user_id AND g.deleted_at IS NULL
         GROUP BY g.goal_id, g.title
-        HAVING BOOL_AND(a.status = 'completed')
+        HAVING COUNT(*) FILTER (WHERE a.deleted_at IS NULL) > 0
+           AND BOOL_AND(a.status = 'completed') FILTER (WHERE a.deleted_at IS NULL)
+           AND COUNT(*) FILTER (WHERE a.status = 'completed')
+               >= 0.8 * COUNT(*) FILTER (WHERE a.status = 'completed' OR a.deleted_at IS NULL OR a.origin <> 'manual')
     ) done
     ON CONFLICT DO NOTHING;
 
