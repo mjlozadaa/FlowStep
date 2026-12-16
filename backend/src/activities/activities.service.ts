@@ -330,7 +330,7 @@ export class ActivitiesService {
         [userId, startStr, endStr],
       ),
       this.activitiesRepository.query(
-        'SELECT v.*, (v.scheduled_date)::text AS scheduled_date, (v.scheduled_date)::text AS scheduled_date_str, v.activity_title AS title, v.activity_status AS status FROM v_calendar_activities v WHERE v.user_id = $1 AND v.scheduled_date BETWEEN $2 AND $3 ORDER BY v.scheduled_date ASC, v.start_time NULLS LAST',
+        'SELECT v.*, (v.scheduled_date)::text AS scheduled_date, (v.scheduled_date)::text AS scheduled_date_str, v.activity_title AS title, v.activity_status AS status, (SELECT s.name FROM "STAGE" s WHERE s.stage_id = v.stage_id) AS stage_title FROM v_calendar_activities v WHERE v.user_id = $1 AND v.scheduled_date BETWEEN $2 AND $3 ORDER BY v.scheduled_date ASC, v.start_time NULLS LAST',
         [userId, startStr, endStr],
       ),
     ]);
