@@ -9,6 +9,7 @@ import {
 } from '@/constants/theme';
 
 interface ActivityTimeCardProps {
+  title?: string;
   hoursSpent: string;
   onChangeHours: (val: string) => void;
   minutesSpent: string;
@@ -16,6 +17,7 @@ interface ActivityTimeCardProps {
 }
 
 export function ActivityTimeCard({
+  title = '¿Cuánto tiempo dedicaste?',
   hoursSpent,
   onChangeHours,
   minutesSpent,
@@ -29,7 +31,7 @@ export function ActivityTimeCard({
         </View>
         <View style={styles.headerTextFlex}>
           <Text style={styles.sectionCategory}>REGISTRO DE TIEMPO</Text>
-          <Text style={styles.sectionTitle}>¿Cuánto tiempo dedicaste?</Text>
+          <Text style={styles.sectionTitle}>{title}</Text>
         </View>
       </View>
 

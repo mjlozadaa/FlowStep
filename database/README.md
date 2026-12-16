@@ -338,7 +338,7 @@ Para un volumen existente ejecuta el `07` explícitamente con
 | HU-19 | `SCHEDULE_MISS` registra un motivo del catálogo `MISS_REASON` y un detalle opcional por versión del horario. La versión anterior sigue siendo consultable después de reprogramar. Esta operación requiere un horario existente. |
 | HU-20 | `v_activity_timeline` reúne sesiones, cambios de estado registrados, versiones e incumplimientos. Incluye `user_id`, `goal_id`, `activity_id`, `event_date`, `recorded_at`, `event_type`, `event_id` y `details` en JSON. |
 | HU-22 | `v_goal_pace.progress_percentage` reutiliza la ponderación por minutos estimados de `v_goal_progress`. |
-| HU-24 | `v_goal_pace` compara los minutos estimados completados con los minutos que debían completarse hasta hoy inclusive. Usa la versión vigente de cada horario y la fecha de la sesión de PostgreSQL. Devuelve `behind`, `on_track` o `no_schedule` si no hay minutos estimados programados. |
+| HU-24 | `v_goal_pace` compara `effective_completed_minutes` (minutos estimados completados, más el tiempo registrado en actividades abiertas hasta el 90% de su estimación) con los minutos que debían completarse hasta hoy inclusive. Usa la versión vigente de cada horario y la fecha de la sesión de PostgreSQL. Devuelve `behind`, `on_track` o `no_schedule` si no hay minutos estimados programados. |
 | HU-21 | `v_goal_weekly_progress` devuelve minutos dedicados, estimados completados y estimados planificados por semana, con el lunes como inicio. |
 
 El gráfico se deriva del estado actual. Si se reabre una actividad o se

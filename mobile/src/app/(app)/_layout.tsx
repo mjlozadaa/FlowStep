@@ -22,6 +22,7 @@ export default function AppLayout() {
       <Stack.Screen name="progress-analytics" />
       <Stack.Screen name="stage-detail" />
       <Stack.Screen name="activity-detail" />
+      <Stack.Screen name="study-session" />
       <Stack.Screen name="activity-history" />
       <Stack.Screen name="archived-goals" />
       <Stack.Screen name="weekly-summary" />
