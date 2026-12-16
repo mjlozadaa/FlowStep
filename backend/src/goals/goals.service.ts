@@ -27,6 +27,7 @@ import { CheckEvaluationAnswerDto } from './dto/check-evaluation-answer.dto';
 import { AddReinforcementDto } from './dto/add-reinforcement.dto';
 import { LearningStoreService, ReplanProposalPlan } from '../learning/learning-store.service';
 import { VideoService } from '../learning/video.service';
+import { getAppDateString, getAppTimeString } from '../common/utils/date.utils';
 import {
   RecommendationDiagnostic,
   ReplanAlternativesResponse,
@@ -85,8 +86,12 @@ export class GoalsService {
     startDate: Date | string,
     availabilities: UserAvailabilitySlot[],
     totalCount: number,
+    skipEndedToday = false,
   ): { scheduled_date: string; start_time?: string; end_time?: string }[] {
     const schedules: { scheduled_date: string; start_time?: string; end_time?: string }[] = [];
+    // Hoy y la hora actual en la zona de la app (en Render el proceso corre en UTC).
+    const today = skipEndedToday ? getAppDateString() : null;
+    const now = skipEndedToday ? getAppTimeString() : null;
     // Una fecha sin hora se lee como día local: new Date('2026-12-16') es medianoche
     // UTC, que en Bolivia todavía es el 15 y haría empezar el plan un día antes.
     const dateOnly = typeof startDate === 'string' ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(startDate) : null;
@@ -108,6 +113,10 @@ export class GoalsService {
             const year = cursor.getFullYear();
             const month = String(cursor.getMonth() + 1).padStart(2, '0');
             const day = String(cursor.getDate()).padStart(2, '0');
+            // Un horario de hoy que ya terminó no se usa: la actividad nacería vencida.
+            if (now && `${year}-${month}-${day}` === today && slot.end_time.slice(0, 5) <= now) {
+              continue;
+            }
             schedules.push({
               scheduled_date: `${year}-${month}-${day}`,
               start_time: slot.start_time,
@@ -189,6 +198,7 @@ export class GoalsService {
         savedGoal.start_date,
         userAvailabilities,
         totalActivities,
+        true,
       );
       let dateIndex = 0;
 
@@ -1280,11 +1290,8 @@ export class GoalsService {
             );
           }
         } else if (selected.proposal_type === 'learning') {
-          const [stage] = await m.query(
-            'SELECT stage_id FROM "STAGE" WHERE goal_id = $1 ORDER BY sort_order, stage_id LIMIT 1',
-            [goalId],
-          );
-          if (!stage) throw new BadRequestException('El objetivo no tiene etapas para incorporar el refuerzo');
+          const stageId = this.currentStageId(goal.stages);
+          if (!stageId) throw new BadRequestException('El objetivo no tiene etapas para incorporar el refuerzo');
           const descriptions = [
             'Lectura y síntesis recomendada por IA para afianzar conceptos.',
             'Resolución de problemas asistida con ejemplos prácticos.',
@@ -1297,7 +1304,7 @@ export class GoalsService {
                   estimated_minutes, sort_order, status)
                VALUES ($1, $2, $3, $4, 'reinforcement', 'ai_adjustment', $5, $6, 'pending')
                RETURNING activity_id`,
-              [stage.stage_id, selected.recommendation_id, item.new_title, descriptions[index] ?? null,
+              [stageId, selected.recommendation_id, item.new_title, descriptions[index] ?? null,
                item.estimated_minutes ?? 30, index + 1],
             );
             await m.query(
@@ -1384,11 +1391,12 @@ export class GoalsService {
         }
       }
     } else if (dto.proposal_type === 'learning') {
-      const stage = goal.stages?.[0] || await this.stagesRepository.findOne({ where: { goal_id: goalId }, order: { sort_order: 'ASC' } });
-      if (stage) {
+      const stageId = this.currentStageId(goal.stages)
+        ?? (await this.stagesRepository.findOne({ where: { goal_id: goalId }, order: { sort_order: 'ASC' } }))?.stage_id;
+      if (stageId) {
         const r1 = await this.activitiesRepository.save(
           this.activitiesRepository.create({
-            stage_id: stage.stage_id,
+            stage_id: stageId,
             title: `Refuerzo guiado: Conceptos clave de ${goal.title}`,
             description: 'Lectura y síntesis recomendada por IA para afianzar conceptos.',
             type: ActivityType.REINFORCEMENT,
@@ -1401,7 +1409,7 @@ export class GoalsService {
 
         const r2 = await this.activitiesRepository.save(
           this.activitiesRepository.create({
-            stage_id: stage.stage_id,
+            stage_id: stageId,
             title: `Práctica guiada: Ejercicio de refuerzo de ${goal.title}`,
             description: 'Resolución de problemas asistida con ejemplos prácticos.',
             type: ActivityType.REINFORCEMENT,
@@ -1774,6 +1782,19 @@ export class GoalsService {
     }));
   }
 
+  // Etapa en la que va el usuario: la primera con algo por hacer o, si ya terminó
+  // todo, la última. Espera las etapas ya ordenadas por sort_order.
+  private currentStageId(stages?: Stage[]): number | undefined {
+    if (!stages?.length) return undefined;
+    const current = stages.find((stage) =>
+      stage.activities?.some(
+        (activity) =>
+          activity.status === ActivityStatus.PENDING || activity.status === ActivityStatus.IN_PROGRESS,
+      ),
+    );
+    return (current ?? stages[stages.length - 1]).stage_id;
+  }
+
   // HU-42, HU-39: Agregar actividad de aprendizaje de refuerzo
   async addReinforcementActivity(
     userId: number,
@@ -1787,7 +1808,7 @@ export class GoalsService {
 
     let targetStageId = dto.stage_id;
     if (!targetStageId && goal.stages && goal.stages.length > 0) {
-      targetStageId = goal.stages[0].stage_id;
+      targetStageId = this.currentStageId(goal.stages);
     } else if (!targetStageId) {
       const firstStage = await this.stagesRepository.findOne({
         where: { goal_id: goalId },

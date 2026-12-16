@@ -85,6 +85,44 @@ export function getAppDateString(
 }
 
 /**
+ * Retorna la hora actual en formato HH:mm según la zona horaria de la aplicación.
+ */
+export function getAppTimeString(
+  date: Date = new Date(),
+  timeZone: string = APP_DEFAULT_TIMEZONE,
+): string {
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone,
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(date);
+}
+
+/**
+ * Retorna un instante como fecha y hora de pared en la zona de la aplicación, para
+ * guardarlo en una columna TIMESTAMP (sin zona). Si se guarda el Date directamente,
+ * el driver usa la zona del proceso: en Render (UTC) las 21:00 quedarían como la 01:00
+ * del día siguiente.
+ */
+export function toAppTimestamp(
+  date: Date,
+  timeZone: string = APP_DEFAULT_TIMEZONE,
+): string {
+  const wallClock = new Intl.DateTimeFormat('sv-SE', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  }).format(date);
+  return `${wallClock}.${String(date.getUTCMilliseconds()).padStart(3, '0')}`;
+}
+
+/**
  * Decorador de class-validator para asegurar que un campo sea una fecha real de calendario
  * en formato YYYY-MM-DD o ISO 8601, rechazando fechas inexistentes como 2026-99-99 o 2026-02-30.
  */
