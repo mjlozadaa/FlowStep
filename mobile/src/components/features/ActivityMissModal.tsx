@@ -1,4 +1,3 @@
-import { Feather } from '@expo/vector-icons';
 import { ActivityIndicator, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { AppModal } from '@/components/ui/Modal';
 

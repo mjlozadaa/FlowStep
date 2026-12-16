@@ -52,7 +52,7 @@ export function AuthCardLayout({
 }
 
 const styles = StyleSheet.create({
-  screen: { backgroundColor: '#FAF6F0', flex: 1 },
+  screen: { flex: 1 },
   topBlob: {
     position: 'absolute',
     top: -80,

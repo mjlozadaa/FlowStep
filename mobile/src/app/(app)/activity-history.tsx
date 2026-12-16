@@ -135,7 +135,7 @@ export default function ActivityHistoryScreen() {
   );
 
   return (
-    <Screen style={styles.screenBg}>
+    <Screen>
       <ScrollView
         contentContainerStyle={styles.container}
         showsVerticalScrollIndicator={false}
@@ -290,7 +290,6 @@ export default function ActivityHistoryScreen() {
 }
 
 const styles = StyleSheet.create({
-  screenBg: { backgroundColor: '#FAF6F0' },
   container: { paddingVertical: 20, paddingBottom: 40 },
   topBar: {
     flexDirection: 'row',

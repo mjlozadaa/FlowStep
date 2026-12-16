@@ -11,7 +11,6 @@ import {
 } from 'react-native';
 
 import { Screen } from '@/components/ui/Screen';
-import { BrandHeader } from '@/components/ui/BrandHeader';
 import { useAuth } from '@/contexts/auth-context';
 import { getGoalsOverview, GoalOverviewItem, getGoalById } from '@/services/api/goals';
 import {

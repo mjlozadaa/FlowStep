@@ -223,7 +223,6 @@ export default function CreateGoalScreen() {
 
 const styles = StyleSheet.create({
   screen: {
-    backgroundColor: '#FAF6F0',
     flex: 1,
   },
   keyboardContainer: {
