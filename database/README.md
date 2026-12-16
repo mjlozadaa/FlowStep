@@ -163,6 +163,7 @@ database/
 ├── 12_learning_adaptation_schema.sql # Conocimientos, recursos, evaluación y recomendaciones IA
 ├── 13_learning_adaptation_views.sql  # Vistas de aprendizaje, debilidades y replanificación
 ├── 14_learning_adaptation_seeds.sql  # Demo de aprendizaje y adaptación
+├── 15_chat_schema.sql # Historial de chat por meta
 ├── cloud/
 │   ├── cloud_setup.sql # Zona horaria y permisos para la base en la nube (Supabase)
 ├── tests/
@@ -182,7 +183,7 @@ cd backend
 # Iniciar PostgreSQL (los scripts se ejecutan si el volumen es nuevo):
 docker compose up -d db
 ```
-El contenedor monta `../database` en `/docker-entrypoint-initdb.d:ro` y ejecuta todos los scripts raíz (`01` a `14`) en orden. PostgreSQL solo inicializa volúmenes vacíos; un volumen existente debe actualizarse con la migración descrita abajo. No hace falta eliminar el volumen ni sus datos. Las pruebas están en una subcarpeta y no se ejecutan durante la inicialización.
+El contenedor monta `../database` en `/docker-entrypoint-initdb.d:ro` y ejecuta todos los scripts raíz (`01` a `15`) en orden. PostgreSQL solo inicializa volúmenes vacíos; en una base existente ejecuta `npm run db:setup` desde `backend`, o aplica directamente `database/15_chat_schema.sql`. No hace falta eliminar el volumen ni sus datos. Las pruebas están en una subcarpeta y no se ejecutan durante la inicialización.
 
 ### Ejecución Manual con `psql`
 ```bash
@@ -193,6 +194,14 @@ psql -v ON_ERROR_STOP=1 -U postgres -d flowstep_db -f database/04_sprint2_schema
 psql -v ON_ERROR_STOP=1 -U postgres -d flowstep_db -f database/05_sprint2_views.sql
 psql -v ON_ERROR_STOP=1 -U postgres -d flowstep_db -f database/06_sprint2_seeds.sql
 ```
+
+Para actualizar una base existente con el chat, desde la raíz del repositorio:
+
+```bash
+psql -v ON_ERROR_STOP=1 -U postgres -d flowstep_db -f database/15_chat_schema.sql
+```
+
+La migración añade `CHAT_MESSAGE`, sus restricciones de rol/contenido y el índice `(goal_id, created_at)`; es segura para volver a ejecutar.
 
 ### Consulta de Verificación
 ```sql

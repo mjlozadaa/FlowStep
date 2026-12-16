@@ -241,10 +241,12 @@ export async function getUserGoals(token: string): Promise<CreatedGoal[]> {
 export async function getGoalById(
   goalId: number,
   token: string,
+  signal?: AbortSignal,
 ): Promise<CreatedGoal> {
   const response = await apiRequest<unknown>(`/goals/${goalId}`, {
     method: 'GET',
     token,
+    signal,
   });
 
   if (

@@ -10,6 +10,7 @@ import { AiModule } from './ai/ai.module';
 import { StagesModule } from './stages/stages.module';
 import { ActivitiesModule } from './activities/activities.module';
 import { AvailabilityModule } from './availability/availability.module';
+import { ChatModule } from './chat/chat.module';
 
 @Module({
   imports: [
@@ -51,6 +52,7 @@ import { AvailabilityModule } from './availability/availability.module';
     StagesModule,
     ActivitiesModule,
     AvailabilityModule,
+    ChatModule,
   ],
   controllers: [AppController],
   providers: [AppService],
