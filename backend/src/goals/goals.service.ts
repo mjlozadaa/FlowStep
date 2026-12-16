@@ -947,7 +947,8 @@ export class GoalsService {
     const totalActivities = progressInfo ? Number(progressInfo.total_activities) || 0 : (goal.stages?.reduce((acc, s) => acc + (s.activities?.length || 0), 0) || 0);
 
     // 4. Horas disponibles del usuario
-    let availableHours = 4;
+    // Sin disponibilidad configurada son 0 h, igual que en la agenda: no se inventa un valor.
+    let availableHours = 0;
     try {
       const avail = await this.availabilityService.findAllByUser(userId);
       if (avail && avail.length > 0) {
@@ -969,7 +970,7 @@ export class GoalsService {
     // Sprint 5: se reutiliza la recomendacion pendiente de la ultima hora para no
     // generar (y guardar) una nueva en cada visita a la pantalla, siempre que el
     // objetivo siga en la misma situacion (retraso, avance y actividades completadas).
-    const stateKey = [delayInfo?.alert_message ?? 'sin-retraso', maxDaysLate, progressPercentage, completedActivities].join('|');
+    const stateKey = [delayInfo?.alert_message ?? 'sin-retraso', maxDaysLate, progressPercentage, completedActivities, availableHours].join('|');
     const store = this.learningStore;
     if (store) {
       const recent = await store.safely(
@@ -1079,7 +1080,7 @@ export class GoalsService {
         progress_percentage: 0,
         completed_activities: 0,
         total_activities: 0,
-        available_hours: 4,
+        available_hours: 0,
       },
     };
   }
