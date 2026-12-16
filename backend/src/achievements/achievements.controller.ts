@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Post, Request, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseIntPipe, Post, Request, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { AchievementsService } from './achievements.service';
@@ -25,6 +25,22 @@ export class AchievementsController {
   })
   getStreak(@Request() req: any) {
     return this.achievementsService.getStreak(req.user.userId);
+  }
+
+  @Get('reminder')
+  @ApiOperation({
+    summary: 'Día en que la racha estaría en riesgo, para programar el aviso en el celular (HU-63)',
+  })
+  getReminder(@Request() req: any) {
+    return this.achievementsService.getReminder(req.user.userId);
+  }
+
+  @Get('activation/:activityId')
+  @ApiOperation({
+    summary: 'Indica si la actividad recién completada activó la racha de hoy',
+  })
+  getActivation(@Request() req: any, @Param('activityId', ParseIntPipe) activityId: number) {
+    return this.achievementsService.getActivation(req.user.userId, activityId);
   }
 
   @Get('unseen')

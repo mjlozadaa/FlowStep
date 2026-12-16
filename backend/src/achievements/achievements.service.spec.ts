@@ -76,6 +76,29 @@ describe('AchievementsService', () => {
     expect(byCode.stage_complete.progress).toEqual({ current: 4, total: 6 });
   });
 
+  it('devuelve el día en riesgo para el aviso, sin otorgar insignias', async () => {
+    query.mockResolvedValue([{ current_streak: 6, risk_day: '2026-12-16' }]);
+    await expect(service.getReminder(7)).resolves.toEqual({ current: 6, risk_day: '2026-12-16' });
+    expect(query).toHaveBeenCalledTimes(1);
+    expect(query.mock.calls[0][0]).not.toContain('fn_award_achievements');
+  });
+
+  it('no devuelve día en riesgo si el usuario no tiene datos', async () => {
+    query.mockResolvedValue([]);
+    await expect(service.getReminder(7)).resolves.toEqual({ current: 0, risk_day: null });
+  });
+
+  it('consulta la activación de la racha para el usuario y la actividad dados', async () => {
+    query.mockResolvedValue([{ current_streak: 7, activated: true }]);
+    await expect(service.getActivation(7, 43)).resolves.toEqual({ activated: true, current: 7 });
+    expect(query.mock.calls[0][1]).toEqual([7, 43]);
+  });
+
+  it('no informa activación si no hay datos del usuario', async () => {
+    query.mockResolvedValue([]);
+    await expect(service.getActivation(7, 43)).resolves.toEqual({ activated: false, current: 0 });
+  });
+
   it('marca como vistas solo las insignias del usuario autenticado', async () => {
     query.mockResolvedValue([{ updated: 2 }]);
     await expect(service.markSeen(7, [1, 2])).resolves.toEqual({ updated: 2 });

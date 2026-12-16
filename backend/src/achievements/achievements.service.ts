@@ -24,6 +24,18 @@ export interface StreakSummary {
   week_achievements: EarnedAchievement[];
 }
 
+export interface StreakReminder {
+  current: number;
+  /** Próximo día (YYYY-MM-DD) en que la racha se perdería si no se cumple, o null. */
+  risk_day: string | null;
+}
+
+export interface StreakActivation {
+  /** true si esta actividad es la que hizo que hoy cuente para la racha, y acaba de pasar. */
+  activated: boolean;
+  current: number;
+}
+
 export interface AchievementCatalogItem {
   code: string;
   title: string;
@@ -152,6 +164,81 @@ export class AchievementsService {
         : null,
       week,
       week_achievements: weekAchievements,
+    };
+  }
+
+  /**
+   * HU-63: día para el que hay que programar el aviso de racha en riesgo. Es el
+   * primer día programado desde hoy que sigue sin cumplir, siempre que haya una
+   * racha de 2 o más y que siga viva al llegar ese día. Solo lee: no otorga nada.
+   */
+  async getReminder(userId: number): Promise<StreakReminder> {
+    const [row] = await this.dataSource.query(
+      `SELECT s.current_streak,
+              CASE WHEN s.current_streak >= 2 AND next_day.day - s.last_fulfilled_day <= 8
+                   THEN to_char(next_day.day, 'YYYY-MM-DD') END AS risk_day
+         FROM v_user_streak s
+         LEFT JOIN LATERAL (
+           SELECT MIN(p.day) AS day
+             FROM v_user_planned_days p
+            WHERE p.user_id = s.user_id
+              AND p.day >= fn_streak_today()
+              AND NOT EXISTS (SELECT 1 FROM v_user_fulfilled_days f
+                               WHERE f.user_id = p.user_id AND f.day = p.day)
+         ) next_day ON TRUE
+        WHERE s.user_id = $1`,
+      [userId],
+    );
+    return {
+      current: Number(row?.current_streak ?? 0),
+      risk_day: row?.risk_day ?? null,
+    };
+  }
+
+  /**
+   * Indica si la actividad recién completada fue la que activó la racha de hoy, para
+   * festejarlo en la pantalla de éxito. Es verdadero solo para lo primero que se hizo
+   * hoy (una segunda actividad no cuenta) y solo durante unos minutos, para que no
+   * vuelva a aparecer al abrir esa pantalla más tarde. Solo lee.
+   */
+  async getActivation(userId: number, activityId: number): Promise<StreakActivation> {
+    const [row] = await this.dataSource.query(
+      `WITH events AS (
+         SELECT h.activity_id, h.changed_at AS at
+           FROM "ACTIVITY_STATUS_HISTORY" h
+           JOIN "ACTIVITY" a ON a.activity_id = h.activity_id AND a.status = 'completed'
+           JOIN "STAGE" s ON s.stage_id = a.stage_id
+           JOIN "GOAL" g ON g.goal_id = s.goal_id
+          WHERE g.user_id = $1 AND h.new_status = 'completed'
+            AND fn_streak_day(h.changed_at) = fn_streak_today()
+         UNION ALL
+         SELECT w.activity_id, w.created_at
+           FROM "WORK_SESSION" w
+           JOIN "ACTIVITY" a ON a.activity_id = w.activity_id
+           JOIN "STAGE" s ON s.stage_id = a.stage_id
+           JOIN "GOAL" g ON g.goal_id = s.goal_id
+          WHERE g.user_id = $1
+            AND w.session_date = fn_streak_today()
+            AND fn_streak_day(w.created_at) = fn_streak_today()
+       ), first_today AS (
+         SELECT activity_id, at FROM events ORDER BY at LIMIT 1
+       )
+       SELECT s.current_streak,
+              COALESCE(
+                s.today_status = 'done'
+                AND f.activity_id = $2
+                AND f.at > LOCALTIMESTAMP - INTERVAL '10 minutes'
+                AND EXISTS (SELECT 1 FROM "ACTIVITY" a
+                             WHERE a.activity_id = $2 AND a.status = 'completed'),
+                FALSE) AS activated
+         FROM v_user_streak s
+         LEFT JOIN first_today f ON TRUE
+        WHERE s.user_id = $1`,
+      [userId, activityId],
+    );
+    return {
+      activated: Boolean(row?.activated),
+      current: Number(row?.current_streak ?? 0),
     };
   }
 
