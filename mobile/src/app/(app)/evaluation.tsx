@@ -16,6 +16,7 @@ import {
 
 import { Screen } from '@/components/ui/Screen';
 import { BackButton } from '@/components/ui/BackButton';
+import { AchievementCelebration } from '@/components/features/achievements/AchievementCelebration';
 import { BrandHeader } from '@/components/ui/BrandHeader';
 import { useAuth } from '@/contexts/auth-context';
 import {
@@ -866,6 +867,7 @@ export default function EvaluationScreen() {
           </>
         )}
       </ScrollView>
+      <AchievementCelebration enabled={Boolean(evaluationResult)} />
     </Screen>
   );
 }

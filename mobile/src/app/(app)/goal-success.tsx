@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 
+import { AchievementCelebration } from '@/components/features/achievements/AchievementCelebration';
 import { BrandHeader } from '@/components/ui/BrandHeader';
 import { BackButton } from '@/components/ui/BackButton';
 import { Screen } from '@/components/ui/Screen';
@@ -219,6 +220,7 @@ export default function GoalSuccessScreen() {
           </TouchableOpacity>
         </View>
       </ScrollView>
+      <AchievementCelebration enabled={!isReplan} />
     </Screen>
   );
 }
