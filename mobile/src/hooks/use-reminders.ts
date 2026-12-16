@@ -48,6 +48,8 @@ export function useReminders(token: string | null) {
 
     if (data?.screen === 'weekly-summary') {
       router.push('/weekly-summary' as any);
+    } else if (data?.screen === 'achievements') {
+      router.push('/achievements' as any);
     } else if (data?.screen === 'activity') {
       router.push({
         pathname: '/activity-detail',

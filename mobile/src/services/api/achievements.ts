@@ -49,6 +49,24 @@ export interface AchievementList {
   items: AchievementItem[];
 }
 
+export interface StreakReminderInfo {
+  current: number;
+  risk_day: string | null;
+}
+
+export function getStreakReminder(token: string): Promise<StreakReminderInfo> {
+  return apiRequest<StreakReminderInfo>('/achievements/reminder', { method: 'GET', token });
+}
+
+export interface StreakActivation {
+  activated: boolean;
+  current: number;
+}
+
+export function getStreakActivation(token: string, activityId: number): Promise<StreakActivation> {
+  return apiRequest<StreakActivation>(`/achievements/activation/${activityId}`, { method: 'GET', token });
+}
+
 export function getStreak(token: string): Promise<StreakSummary> {
   return apiRequest<StreakSummary>('/achievements/streak', { method: 'GET', token });
 }
