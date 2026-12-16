@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 
 import { Screen } from '@/components/ui/Screen';
+import { StreakPill } from '@/components/features/achievements/StreakPill';
 import { BrandHeader } from '@/components/ui/BrandHeader';
 import { FlowMascotAvatar } from '@/components/features/FlowMascotAvatar';
 import { Colors } from '@/constants/theme';
@@ -152,6 +153,7 @@ export default function HomeScreen() {
         {/* Cabecera superior con navegación al Perfil/Preferencias */}
         <View style={styles.topHeader}>
           <BrandHeader showTagline={false} />
+          <StreakPill />
           <TouchableOpacity 
             style={styles.profileBadge}
             activeOpacity={0.8}
