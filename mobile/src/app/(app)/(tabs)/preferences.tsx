@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 
 import { Screen } from '@/components/ui/Screen';
+import { AchievementsEntryRow } from '@/components/features/achievements/AchievementsEntryRow';
 import { BrandHeader } from '@/components/ui/BrandHeader';
 import { useAuth } from '@/contexts/auth-context';
 import { logoutUser } from '@/services/api/auth';
@@ -281,6 +282,8 @@ export default function PreferencesScreen() {
           <Text style={styles.sectionCategory}>CUENTA</Text>
 
           <View style={styles.preferenceDivider} />
+
+          <AchievementsEntryRow />
 
           {/* Objetivos anteriores (Conecta con archivados HU-46/47) */}
           <TouchableOpacity

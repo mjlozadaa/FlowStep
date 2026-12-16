@@ -15,6 +15,10 @@ services:
         value: "true"
       - key: APP_TIMEZONE
         value: America/La_Paz
+      # Hora del proceso de Node: sin esto corre en UTC y las fechas y horas que
+      # guarda la base (TIMESTAMP sin zona) le llegan a la app 4 horas antes.
+      - key: TZ
+        value: America/La_Paz
       # Los secretos se cargan a mano en el panel de Render (sync: false).
       - key: DATABASE_URL
         sync: false

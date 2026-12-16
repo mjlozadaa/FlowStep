@@ -10,6 +10,8 @@ import {
   View,
 } from 'react-native';
 
+import { AchievementCelebration } from '@/components/features/achievements/AchievementCelebration';
+import { StreakActivatedCard } from '@/components/features/achievements/StreakActivatedCard';
 import { BrandHeader } from '@/components/ui/BrandHeader';
 import { BackButton } from '@/components/ui/BackButton';
 import { Screen } from '@/components/ui/Screen';
@@ -153,6 +155,8 @@ export default function GoalSuccessScreen() {
             <Text style={styles.errorText}>{displayLoadError}</Text>
           ) : null}
 
+          <StreakActivatedCard activityId={isReplan ? null : activityId} />
+
           {progressPercent !== null ? (
             <GoalSuccessProgressCard
               stageTitle={params.stageTitle}
@@ -219,6 +223,7 @@ export default function GoalSuccessScreen() {
           </TouchableOpacity>
         </View>
       </ScrollView>
+      <AchievementCelebration enabled={!isReplan} />
     </Screen>
   );
 }

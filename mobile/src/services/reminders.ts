@@ -6,6 +6,7 @@ import { Platform } from 'react-native';
 import { getCalendarData } from '@/services/api/calendar';
 import { getUserPreferences } from '@/services/api/users';
 import { planActivityReminders, REMINDER_DAYS_AHEAD } from '@/services/reminder-plan';
+import { STREAK_REMINDER_ID, syncStreakReminder } from '@/services/streak-reminder';
 
 const CHANNEL_ID = 'reminders';
 const SUMMARY_ID = 'weekly-summary';
@@ -132,6 +133,7 @@ export function syncReminders(token: string): Promise<ReminderStatus> {
     );
     const upcomingIds = new Set(upcoming.map((reminder) => reminder.identifier));
     for (const { identifier, content } of pending) {
+      if (identifier === STREAK_REMINDER_ID) continue; // lo maneja syncStreakReminder
       const isUpcoming = upcomingIds.has(identifier);
       const isDelayed = delayed.has(identifier) && content.data?.fireAt === delayed.get(identifier);
       const isSummary = identifier === SUMMARY_ID && wantsSummary;
@@ -187,6 +189,12 @@ export function syncReminders(token: string): Promise<ReminderStatus> {
         },
       }));
     }
+
+    // HU-63. Si falla, no afecta a los recordatorios de arriba.
+    await step(
+      'Programar el aviso de racha',
+      syncStreakReminder(token, wantsActivities, channelId, pending),
+    ).catch((error: unknown) => console.log('Aviso de racha:', error));
 
     return { state: 'scheduled', activityReminders: upcoming.length, weeklySummary: wantsSummary };
   });
