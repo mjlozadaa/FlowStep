@@ -82,6 +82,15 @@ export function formatDateStr(dateStr?: string | null, recordedAt?: string | nul
   return `${day} ${month} · ${hours}:${mins}`;
 }
 
+/** "18 dic · 19:00": el día y la hora para los que quedó programada la actividad. */
+function formatScheduledDate(day: string, startTime?: string | null): string {
+  const date = new Date(`${day}T12:00:00`);
+  if (isNaN(date.getTime())) return day;
+  const months = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  const label = `${date.getDate()} ${months[date.getMonth()]}`;
+  return startTime ? `${label} · ${startTime.slice(0, 5)}` : label;
+}
+
 /**
  * Actividades que hoy están completadas según su cambio de estado más reciente
  * (los eventos llegan del más nuevo al más antiguo). Las sesiones no se cuentan.
@@ -132,7 +141,11 @@ export function mapBackendEventToHistoryItem(event: any, index: number): History
     activity_id: event.activity_id,
     completes: event.event_type === 'status_change' ? details.new_status === 'completed' : undefined,
     activity_title: event.activity_title || 'Actividad',
-    date_str: formatDateStr(event.event_date, event.recorded_at),
+    // En una programación interesa la fecha programada, no el momento en que se creó.
+    date_str:
+      event.event_type === 'schedule_version' && details.scheduled_date
+        ? formatScheduledDate(String(details.scheduled_date), details.start_time)
+        : formatDateStr(event.event_date, event.recorded_at),
     duration_str,
     status,
     status_label,

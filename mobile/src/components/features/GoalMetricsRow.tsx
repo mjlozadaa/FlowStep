@@ -1,4 +1,3 @@
-import { Feather } from '@expo/vector-icons';
 import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 interface GoalMetricsRowProps {

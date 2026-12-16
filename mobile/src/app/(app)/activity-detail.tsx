@@ -379,7 +379,7 @@ export default function ActivityDetailScreen() {
   };
 
   return (
-    <Screen style={styles.screenBg}>
+    <Screen>
       <ScrollView
         contentContainerStyle={styles.container}
         showsVerticalScrollIndicator={false}
@@ -592,7 +592,6 @@ export default function ActivityDetailScreen() {
 }
 
 const styles = StyleSheet.create({
-  screenBg: { backgroundColor: '#FAF6F0' },
   container: { paddingVertical: 20, paddingBottom: 40, gap: 14 },
   topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 },
   topBarTitle: { fontSize: 11, fontWeight: '800', color: '#627D98', letterSpacing: 0.8, flex: 1, textAlign: 'center', marginHorizontal: 8 },

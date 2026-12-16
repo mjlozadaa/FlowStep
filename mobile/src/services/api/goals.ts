@@ -344,8 +344,8 @@ export interface WeeklySummaryData {
   completedCount: number;
   pendingCount: number;
   hoursSpent: string;
-  daysActivity: Array<{ day: string; active: boolean; height: number }>;
-  goalsBreakdown: Array<{ id: number; title: string; detail: string; progress: string }>;
+  daysActivity: { day: string; active: boolean; height: number }[];
+  goalsBreakdown: { id: number; title: string; detail: string; progress: string }[];
   mascotTip: string;
 }
 

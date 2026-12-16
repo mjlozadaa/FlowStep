@@ -1,5 +1,4 @@
 import { Redirect, Stack } from 'expo-router';
-import { ActivityIndicator, View } from 'react-native';
 import { useAuth } from '@/contexts/auth-context';
 import { useReminders } from '@/hooks/use-reminders';
 

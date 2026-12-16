@@ -9,6 +9,13 @@ import {
   View,
   Platform,
 } from 'react-native';
+import {
+  BorderRadius,
+  Colors,
+  FontSizes,
+  FontWeights,
+  Spacing,
+} from '@/constants/theme';
 
 interface AuthInputProps extends TextInputProps {
   label: string;
@@ -43,7 +50,7 @@ export function AuthInput({
         <Feather
           name={icon}
           size={18}
-          color={isFocused ? '#174A62' : '#8FA3B8'}
+          color={isFocused ? Colors.light.primary : Colors.light.textMuted}
           style={styles.inputIcon}
         />
         <TextInput
@@ -52,14 +59,14 @@ export function AuthInput({
           onFocus={() => setIsFocused(true)}
           onBlur={() => setIsFocused(false)}
           style={styles.input}
-          placeholderTextColor="#94A3B8"
+          placeholderTextColor={Colors.shared.placeholderText}
         />
         {isPassword && onTogglePassword && (
           <TouchableOpacity onPress={onTogglePassword} style={styles.eyeBtn}>
             <Feather
               name={showPassword ? 'eye-off' : 'eye'}
               size={18}
-              color="#8FA3B8"
+              color={Colors.light.textMuted}
             />
           </TouchableOpacity>
         )}
@@ -71,41 +78,41 @@ export function AuthInput({
 
 const styles = StyleSheet.create({
   fieldContainer: {
-    gap: 6,
+    gap: Spacing.oneAndHalf,
   },
   label: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#0F2C40',
+    fontSize: FontSizes.bodyLarge,
+    fontWeight: FontWeights.semibold,
+    color: Colors.light.text,
   },
   inputWrapper: {
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1.2,
-    borderColor: '#E2E8F0',
-    borderRadius: 16,
-    paddingHorizontal: 16,
+    borderColor: Colors.light.border,
+    borderRadius: BorderRadius.button,
+    paddingHorizontal: Spacing.three,
     height: 52,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Colors.light.cardBackground,
   },
   inputFocused: {
-    borderColor: '#174A62',
+    borderColor: Colors.light.primary,
     borderWidth: 1.5,
   },
   inputError: {
-    borderColor: '#D97A7A',
+    borderColor: Colors.light.error,
   },
   inputIcon: {
-    marginRight: 10,
+    marginRight: Spacing.ten,
   },
   eyeBtn: {
-    padding: 4,
+    padding: Spacing.one,
   },
   input: {
     flex: 1,
     height: '100%',
-    fontSize: 14,
-    color: '#0F2C40',
+    fontSize: FontSizes.input,
+    color: Colors.light.text,
     ...(Platform.OS === 'web'
       ? ({
           outlineStyle: 'none',
@@ -115,8 +122,8 @@ const styles = StyleSheet.create({
       : {}),
   },
   errorText: {
-    fontSize: 12,
-    color: '#D97A7A',
+    fontSize: FontSizes.body,
+    color: Colors.light.error,
     marginTop: 2,
   },
 });

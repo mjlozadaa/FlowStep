@@ -321,7 +321,6 @@ export default function ScheduleScreen() {
 
 const styles = StyleSheet.create({
   screen: {
-    backgroundColor: '#FAF6F0',
     flex: 1,
   },
   scrollContent: {

@@ -13,6 +13,7 @@ import {
 
 import { Screen } from '@/components/ui/Screen';
 import { BackButton } from '@/components/ui/BackButton';
+import { WeeklyStreakSection } from '@/components/features/achievements/WeeklyStreakSection';
 import { FlowMascotAvatar } from '@/components/features/FlowMascotAvatar';
 import { useAuth } from '@/contexts/auth-context';
 import { getWeeklySummary, type WeeklySummaryData } from '@/services/api/goals';
@@ -151,6 +152,8 @@ export default function WeeklySummaryScreen() {
               </View>
             </View>
 
+            <WeeklyStreakSection />
+
             {/* Gráfico de Evolución Semanal */}
             <View style={styles.cardContainer}>
               <View style={styles.cardHeaderRow}>
@@ -243,7 +246,6 @@ export default function WeeklySummaryScreen() {
 
 const styles = StyleSheet.create({
   screen: {
-    backgroundColor: '#FAF6F0',
     flex: 1,
   },
   scrollContent: {

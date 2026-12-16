@@ -103,7 +103,7 @@ export interface QuizEvaluationResult {
   total_questions: number;
   percentage: number;
   weak_topics: string[];
-  reinforcement_recommendations: Array<string | Record<string, unknown>>;
+  reinforcement_recommendations: (string | Record<string, unknown>)[];
   question_results?: EvaluationQuestionResult[];
 }
 

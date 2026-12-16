@@ -1,5 +1,12 @@
 import { Feather } from '@expo/vector-icons';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  BorderRadius,
+  Colors,
+  FontSizes,
+  FontWeights,
+  Spacing,
+} from '@/constants/theme';
 
 interface ActivityTimeCardProps {
   title?: string;
@@ -56,15 +63,15 @@ export function ActivityTimeCard({
 }
 
 const styles = StyleSheet.create({
-  card: { backgroundColor: '#FFFFFF', borderRadius: 20, padding: 16, borderWidth: 1, borderColor: '#E2E8F0', shadowColor: '#174A62', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.04, elevation: 2 },
-  cardHeaderRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 14 },
-  iconCircle: { width: 34, height: 34, borderRadius: 12, backgroundColor: '#EBF5FB', alignItems: 'center', justifyContent: 'center', marginRight: 12 },
+  card: { backgroundColor: Colors.light.cardBackground, borderRadius: BorderRadius.card, padding: Spacing.three, borderWidth: 1, borderColor: Colors.light.border, shadowColor: Colors.light.primary, shadowOffset: { width: 0, height: Spacing.one }, shadowOpacity: 0.04, elevation: 2 },
+  cardHeaderRow: { flexDirection: 'row', alignItems: 'center', marginBottom: Spacing.fourteen },
+  iconCircle: { width: 34, height: 34, borderRadius: BorderRadius.medium, backgroundColor: Colors.shared.infoSurface, alignItems: 'center', justifyContent: 'center', marginRight: Spacing.twelve },
   headerTextFlex: { flex: 1 },
-  sectionCategory: { fontSize: 9, fontWeight: '800', color: '#174A62', letterSpacing: 1 },
-  sectionTitle: { fontSize: 15, fontWeight: '800', color: '#0F2C40' },
+  sectionCategory: { fontSize: FontSizes.micro, fontWeight: FontWeights.bold, color: Colors.light.primary, letterSpacing: 1 },
+  sectionTitle: { fontSize: FontSizes.section, fontWeight: FontWeights.bold, color: Colors.light.text },
   timeInputsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
   timeBoxContainer: { alignItems: 'center', flex: 1, maxWidth: 110 },
-  timeInput: { width: '100%', height: 54, borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 14, textAlign: 'center', fontSize: 22, fontWeight: '800', color: '#0F2C40', backgroundColor: '#F8FAFC', marginBottom: 4 },
-  timeUnitLabel: { fontSize: 11, color: '#627D98', fontWeight: '600' },
-  timeSeparator: { fontSize: 24, fontWeight: '800', color: '#627D98', marginHorizontal: 12 },
+  timeInput: { width: '100%', height: 54, borderWidth: 1, borderColor: Colors.shared.borderSubtle, borderRadius: BorderRadius.input, textAlign: 'center', fontSize: FontSizes.time, fontWeight: FontWeights.bold, color: Colors.light.text, backgroundColor: Colors.shared.inputSurface, marginBottom: Spacing.one },
+  timeUnitLabel: { fontSize: FontSizes.small, color: Colors.light.textSecondary, fontWeight: FontWeights.medium },
+  timeSeparator: { fontSize: FontSizes.separator, fontWeight: FontWeights.bold, color: Colors.light.textSecondary, marginHorizontal: Spacing.twelve },
 });

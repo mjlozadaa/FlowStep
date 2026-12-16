@@ -24,26 +24,26 @@ export interface GoalChartData {
     completed_estimated_minutes: number;
     total_minutes_spent: number;
   };
-  weekly_progress: Array<{
+  weekly_progress: {
     week_start: string;
     minutes_spent: number;
     completed_estimated_minutes: number;
     planned_estimated_minutes: number;
-  }>;
+  }[];
   status_distribution: {
     completed: number;
     in_progress: number;
     pending: number;
     skipped: number;
   };
-  stage_progress: Array<{
+  stage_progress: {
     stage_id: number;
     stage_name: string;
     sort_order: number;
     total_activities: number;
     completed_activities: number;
     progress_percentage: string;
-  }>;
+  }[];
 }
 
 export interface GoalPaceData {
