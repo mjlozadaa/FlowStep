@@ -101,7 +101,7 @@ BEGIN
 
     -- Con la segunda ya vencida y sin trabajar, la meta va atrasada.
     INSERT INTO "ACTIVITY_SCHEDULE" (activity_id, version_number, scheduled_date)
-    VALUES (second_activity, 2, CURRENT_DATE);
+    VALUES (first_activity, 3, CURRENT_DATE - 1), (second_activity, 2, CURRENT_DATE - 1);
     SELECT * INTO STRICT pace FROM v_goal_pace WHERE goal_id = test_goal;
     IF pace.pace_status <> 'behind' OR pace.effective_completed_minutes <> 60 THEN
         RAISE EXCEPTION 'Ritmo real: sin tiempo registrado debe seguir atrasada';
