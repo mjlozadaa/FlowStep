@@ -27,6 +27,8 @@ import {
 import { ActivityMissModal } from '@/components/features/ActivityMissModal';
 import { ActivityTimeCard } from '@/components/features/ActivityTimeCard';
 import { ActivityDifficultyCard } from '@/components/features/ActivityDifficultyCard';
+import { StudySessionCard } from '@/components/features/StudySessionCard';
+import { loadStudySession } from '@/services/study-session';
 
 interface MissReason {
   reason_id: number;
@@ -104,7 +106,8 @@ export default function ActivityDetailScreen() {
     stageTitle?: string;
     description?: string;
   }>();
-  const { token } = useAuth();
+  const { token, user } = useAuth();
+  const userId = user?.id ?? 0;
 
   const activityId = params.activityId && /^\d+$/.test(params.activityId) ? Number(params.activityId) : 1;
   const stageId = params.stageId && /^\d+$/.test(params.stageId) ? Number(params.stageId) : null;
@@ -116,7 +119,14 @@ export default function ActivityDetailScreen() {
   const defaultDuration = params.duration ? Number(params.duration) : 45;
 
   const [hoursSpent, setHoursSpent] = useState('0');
-  const [minutesSpent, setMinutesSpent] = useState(String(defaultDuration));
+  // null: el usuario no tocó el campo y se muestra el valor sugerido.
+  const [minutesInput, setMinutesSpent] = useState<string | null>(null);
+  // undefined: consultando; null: no se pudo consultar (se registra como siempre).
+  const [loggedMinutes, setLoggedMinutes] = useState<number | null | undefined>(undefined);
+  const [hasActiveSession, setHasActiveSession] = useState(false);
+  const hasLoggedTime = (loggedMinutes ?? 0) > 0;
+  // Con tiempo ya registrado se sugiere 0, para no contar dos veces la misma sesión.
+  const minutesSpent = minutesInput ?? (hasLoggedTime ? '0' : String(defaultDuration));
   const [selectedDifficultyTag, setSelectedDifficultyTag] = useState('');
   const [difficultyNotes, setDifficultyNotes] = useState('');
 
@@ -151,6 +161,38 @@ export default function ActivityDetailScreen() {
       };
     }, [activityId, token]),
   );
+
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      loadStudySession(userId)
+        .catch(() => null)
+        .then((session) => {
+          if (active) setHasActiveSession(session?.activityId === activityId);
+        });
+      if (token) {
+        trackingApi
+          .getActivitySessions(activityId, token)
+          .then((res) => {
+            const total = Number((res as { total_logged_minutes?: unknown })?.total_logged_minutes);
+            if (active) setLoggedMinutes(Number.isFinite(total) ? total : null);
+          })
+          .catch(() => {
+            if (active) setLoggedMinutes(null);
+          });
+      }
+      return () => {
+        active = false;
+      };
+    }, [activityId, token, userId]),
+  );
+
+  const handleOpenStudySession = () => {
+    router.push({
+      pathname: '/study-session',
+      params: { activityId: String(activityId), title: activityTitle },
+    } as any);
+  };
 
   const fallbackKnowledge = useMemo(
     () => buildFallbackActivityKnowledge(activityTitle, stageInfo, activityDesc),
@@ -213,26 +255,39 @@ export default function ActivityDetailScreen() {
   const handleCompleteActivity = async () => {
     if (!token || !activityId || isSubmitting || isCompleted) return;
 
+    if (hasActiveSession) {
+      setErrorMessage('Tienes una sesión de estudio en curso. Termínala o descártala antes de completar la actividad.');
+      return;
+    }
+
+    const manualMinutes = (Number(hoursSpent) || 0) * 60 + (Number(minutesSpent) || 0);
+    const difficulty = [
+      selectedDifficultyTag ? `[${selectedDifficultyTag}]` : '',
+      difficultyNotes.trim(),
+    ]
+      .filter(Boolean)
+      .join(' ');
+
+    if (hasLoggedTime && manualMinutes < 1 && difficulty) {
+      setErrorMessage('Para guardar la dificultad, indica al menos 1 minuto adicional o anótala en una sesión de estudio.');
+      return;
+    }
+
     try {
       setIsSubmitting(true);
       setErrorMessage(null);
 
-      // 1. Guardamos la sesión de trabajo y, solo si el usuario la indicó, la dificultad
-      const difficulty = [
-        selectedDifficultyTag ? `[${selectedDifficultyTag}]` : '',
-        difficultyNotes.trim(),
-      ]
-        .filter(Boolean)
-        .join(' ');
-
-      await trackingApi.logWorkSession(
-        activityId,
-        {
-          minutes_spent: (Number(hoursSpent) || 0) * 60 + (Number(minutesSpent) || 0),
-          difficulty_notes: difficulty || undefined,
-        },
-        token,
-      ).catch(() => {});
+      // 1. Guardamos el tiempo escrito a mano. Si todo se midió con el cronómetro, no hay nada que sumar.
+      if (!hasLoggedTime || manualMinutes > 0) {
+        await trackingApi.logWorkSession(
+          activityId,
+          {
+            minutes_spent: manualMinutes,
+            difficulty_notes: difficulty || undefined,
+          },
+          token,
+        ).catch(() => {});
+      }
 
       // 2. Marcamos la actividad como completada
       await completeActivity(activityId, token);
@@ -335,8 +390,6 @@ export default function ActivityDetailScreen() {
           <Text style={styles.topBarTitle} numberOfLines={1}>DETALLE DE ACTIVIDAD</Text>
           <BrandHeader />
         </View>
-
-        {errorMessage ? <Text style={styles.errorText}>{errorMessage}</Text> : null}
 
         <View style={styles.mainActivityCard}>
           <View style={styles.activityBadgeRow}>
@@ -459,6 +512,14 @@ export default function ActivityDetailScreen() {
           ) : null}
         </View>
 
+        {!isCompleted || hasActiveSession ? (
+          <StudySessionCard
+            hasActiveSession={hasActiveSession}
+            loggedMinutes={loggedMinutes ?? 0}
+            onPress={handleOpenStudySession}
+          />
+        ) : null}
+
         {isCompleted ? (
           <View style={styles.completedBox}>
             <Feather name="check-circle" size={20} color="#166534" />
@@ -467,6 +528,7 @@ export default function ActivityDetailScreen() {
         ) : (
           <>
             <ActivityTimeCard
+              title={hasLoggedTime ? '¿Dedicaste tiempo adicional?' : undefined}
               hoursSpent={hoursSpent}
               onChangeHours={setHoursSpent}
               minutesSpent={minutesSpent}
@@ -481,13 +543,16 @@ export default function ActivityDetailScreen() {
               onChangeNotes={setDifficultyNotes}
             />
 
+            {/* Junto al botón: arriba de la pantalla quedaría fuera de la vista. */}
+            {errorMessage ? <Text style={styles.errorText}>{errorMessage}</Text> : null}
+
             <TouchableOpacity
               style={[
                 styles.primaryActionButton,
-                (isSubmitting || activityStatus === undefined) && styles.btnDisabled,
+                (isSubmitting || activityStatus === undefined || loggedMinutes === undefined) && styles.btnDisabled,
               ]}
               onPress={handleCompleteActivity}
-              disabled={isSubmitting || activityStatus === undefined}
+              disabled={isSubmitting || activityStatus === undefined || loggedMinutes === undefined}
               activeOpacity={0.85}
             >
               {isSubmitting ? (
