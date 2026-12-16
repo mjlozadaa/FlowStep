@@ -24,7 +24,7 @@ import { CalendarQueryDto } from './dto/calendar-query.dto';
 import { ActivityOrigin, ActivityStatus } from './enums/activity.enum';
 import { PriorityLevel, GoalStatus } from '../goals/enums/goal.enum';
 import { ScheduleReason } from './enums/schedule-reason.enum';
-import { getAppDateString } from '../common/utils/date.utils';
+import { getAppDateString, toAppTimestamp } from '../common/utils/date.utils';
 import { AiService, LearningResourceItem } from '../ai/ai.service';
 import { LearningStoreService } from '../learning/learning-store.service';
 import { VideoService } from '../learning/video.service';
@@ -188,9 +188,12 @@ export class ActivitiesService {
           }),
         );
         Object.assign(current, dto);
-        current.completed_at =
-          dto.status === ActivityStatus.COMPLETED ? new Date() : null;
-        return activityRepository.save(current);
+        const completedAt = dto.status === ActivityStatus.COMPLETED ? new Date() : null;
+        // Se guarda en hora de Bolivia; la respuesta lleva el instante real.
+        current.completed_at = completedAt && (toAppTimestamp(completedAt) as unknown as Date);
+        const saved = await activityRepository.save(current);
+        saved.completed_at = completedAt;
+        return saved;
       });
     }
 
@@ -242,10 +245,12 @@ export class ActivitiesService {
       );
 
       activity.status = newStatus;
-      activity.completed_at =
-        newStatus === ActivityStatus.COMPLETED ? new Date() : null;
+      // Se guarda en hora de Bolivia; la respuesta lleva el instante real.
+      const completedAt = newStatus === ActivityStatus.COMPLETED ? new Date() : null;
+      activity.completed_at = completedAt && (toAppTimestamp(completedAt) as unknown as Date);
 
       const savedActivity = await activityRepository.save(activity);
+      savedActivity.completed_at = completedAt;
 
       // Sincronizar automáticamente el estado del objetivo (completado o reactivado)
       if (activity.stage?.goal) {
