@@ -1,5 +1,12 @@
 import { Feather } from '@expo/vector-icons';
 import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import {
+  BorderRadius,
+  Colors,
+  FontSizes,
+  FontWeights,
+  Spacing,
+} from '@/constants/theme';
 
 const DIFFICULTY_TAGS = [
   'Falta de conocimientos',
@@ -66,17 +73,17 @@ export function ActivityDifficultyCard({
 }
 
 const styles = StyleSheet.create({
-  card: { backgroundColor: '#FFFFFF', borderRadius: 20, padding: 16, borderWidth: 1, borderColor: '#E2E8F0', shadowColor: '#174A62', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.04, elevation: 2 },
-  cardHeaderRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 14 },
-  iconCircle: { width: 34, height: 34, borderRadius: 12, backgroundColor: '#EBF5FB', alignItems: 'center', justifyContent: 'center', marginRight: 12 },
+  card: { backgroundColor: Colors.light.cardBackground, borderRadius: BorderRadius.card, padding: Spacing.three, borderWidth: 1, borderColor: Colors.light.border, shadowColor: Colors.light.primary, shadowOffset: { width: 0, height: Spacing.one }, shadowOpacity: 0.04, elevation: 2 },
+  cardHeaderRow: { flexDirection: 'row', alignItems: 'center', marginBottom: Spacing.fourteen },
+  iconCircle: { width: 34, height: 34, borderRadius: BorderRadius.medium, backgroundColor: Colors.shared.infoSurface, alignItems: 'center', justifyContent: 'center', marginRight: Spacing.twelve },
   headerTextFlex: { flex: 1 },
-  sectionCategory: { fontSize: 9, fontWeight: '800', color: '#174A62', letterSpacing: 1 },
-  sectionTitle: { fontSize: 15, fontWeight: '800', color: '#0F2C40' },
-  pillsContainer: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 14 },
-  pillButton: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, borderWidth: 1, borderColor: '#CBD5E1', backgroundColor: '#F8FAFC' },
-  pillButtonSelected: { borderColor: '#174A62', backgroundColor: '#D8ECF8' },
-  pillText: { fontSize: 12, color: '#486581', fontWeight: '600' },
-  pillTextSelected: { color: '#174A62', fontWeight: '800' },
-  subLabel: { fontSize: 10, fontWeight: '800', color: '#627D98', marginBottom: 6, letterSpacing: 0.8 },
-  textArea: { borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 12, padding: 12, height: 80, fontSize: 13, color: '#0F2C40', backgroundColor: '#F8FAFC', textAlignVertical: 'top' },
+  sectionCategory: { fontSize: FontSizes.micro, fontWeight: FontWeights.bold, color: Colors.light.primary, letterSpacing: 1 },
+  sectionTitle: { fontSize: FontSizes.section, fontWeight: FontWeights.bold, color: Colors.light.text },
+  pillsContainer: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.oneAndHalf, marginBottom: Spacing.fourteen },
+  pillButton: { paddingHorizontal: Spacing.twelve, paddingVertical: Spacing.two, borderRadius: BorderRadius.medium, borderWidth: 1, borderColor: Colors.shared.borderSubtle, backgroundColor: Colors.shared.inputSurface },
+  pillButtonSelected: { borderColor: Colors.light.primary, backgroundColor: Colors.light.backgroundSelected },
+  pillText: { fontSize: FontSizes.body, color: Colors.shared.textSubtle, fontWeight: FontWeights.medium },
+  pillTextSelected: { color: Colors.light.primary, fontWeight: FontWeights.bold },
+  subLabel: { fontSize: FontSizes.caption, fontWeight: FontWeights.bold, color: Colors.light.textSecondary, marginBottom: Spacing.oneAndHalf, letterSpacing: 0.8 },
+  textArea: { borderWidth: 1, borderColor: Colors.shared.borderSubtle, borderRadius: BorderRadius.medium, padding: Spacing.twelve, height: 80, fontSize: FontSizes.bodyLarge, color: Colors.light.text, backgroundColor: Colors.shared.inputSurface, textAlignVertical: 'top' },
 });

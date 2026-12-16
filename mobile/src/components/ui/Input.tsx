@@ -8,7 +8,13 @@ import {
   View,
 } from 'react-native';
 
-import { Colors, Spacing } from '@/constants/theme';
+import {
+  BorderRadius,
+  Colors,
+  FontSizes,
+  FontWeights,
+  Spacing,
+} from '@/constants/theme';
 
 type InputProps = TextInputProps & {
   label?: string; //  Ahora es opcional para evitar el error TS(2741)
@@ -79,12 +85,12 @@ export function Input({
 
 const styles = StyleSheet.create({
   container: {
-    gap: 6,
+    gap: Spacing.oneAndHalf,
   },
 
   label: {
-    fontSize: 13,
-    fontWeight: '700',
+    fontSize: FontSizes.bodyLarge,
+    fontWeight: FontWeights.semibold,
     color: Colors.light.text,
   },
 
@@ -94,8 +100,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderWidth: 1.2,
     borderColor: Colors.light.border,
-    borderRadius: 16,
-    backgroundColor: '#FFFFFF', // Blanco limpio según el Card de Figma
+    borderRadius: BorderRadius.button,
+    backgroundColor: Colors.light.cardBackground, // Blanco limpio según el Card de Figma
     paddingHorizontal: Spacing.three,
   },
 
@@ -112,7 +118,7 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     height: 50,
-    fontSize: 14,
+    fontSize: FontSizes.input,
     color: Colors.light.text,
     paddingHorizontal: 0,
   },
@@ -123,8 +129,8 @@ const styles = StyleSheet.create({
   },
 
   toggleText: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontSize: FontSizes.bodyLarge,
+    fontWeight: FontWeights.medium,
     color: Colors.light.textSecondary,
   },
 
@@ -137,13 +143,13 @@ const styles = StyleSheet.create({
 
   errorIcon: {
     color: Colors.light.error,
-    fontSize: 16,
-    fontWeight: '700',
+    fontSize: FontSizes.title,
+    fontWeight: FontWeights.semibold,
   },
 
   errorText: {
     flex: 1,
     color: Colors.light.error,
-    fontSize: 12,
+    fontSize: FontSizes.body,
   },
 });

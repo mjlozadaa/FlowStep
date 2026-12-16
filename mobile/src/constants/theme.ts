@@ -50,6 +50,17 @@ export const Colors = {
     warning: '#E7B77F',
     error: '#E28C8C',
   },
+  shared: {
+    textOnPrimary: '#FFFFFF',
+    textSubtle: '#486581',
+    textSlate: '#475569',
+    placeholderText: '#94A3B8',
+    borderSubtle: '#CBD5E1',
+    inputSurface: '#F8FAFC',
+    infoSurface: '#EBF5FB',
+    successStrong: '#38A169',
+    errorStrong: '#C53030',
+  },
 } as const;
 
 export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;
@@ -78,11 +89,48 @@ export const Fonts = Platform.select({
 export const Spacing = {
   half: 2,
   one: 4,
+  oneAndHalf: 6,
   two: 8,
+  ten: 10,
+  twelve: 12,
+  fourteen: 14,
   three: 16,
+  eighteen: 18,
+  twenty: 20,
   four: 24,
   five: 32,
   six: 64,
+} as const;
+
+export const BorderRadius = {
+  small: 10,
+  medium: 12,
+  input: 14,
+  button: 16,
+  feature: 18,
+  card: 20,
+  large: 24,
+  modal: 28,
+} as const;
+
+export const FontSizes = {
+  micro: 9,
+  caption: 10,
+  small: 11,
+  body: 12,
+  bodyLarge: 13,
+  input: 14,
+  section: 15,
+  title: 16,
+  time: 22,
+  separator: 24,
+} as const;
+
+export const FontWeights = {
+  regular: '400',
+  medium: '600',
+  semibold: '700',
+  bold: '800',
 } as const;
 
 export const BottomTabInset = Platform.select({

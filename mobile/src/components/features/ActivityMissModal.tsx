@@ -1,5 +1,12 @@
 import { ActivityIndicator, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { AppModal } from '@/components/ui/Modal';
+import {
+  BorderRadius,
+  Colors,
+  FontSizes,
+  FontWeights,
+  Spacing,
+} from '@/constants/theme';
 
 interface MissReason {
   reason_id: number;
@@ -80,15 +87,15 @@ export function ActivityMissModal({
 }
 
 const styles = StyleSheet.create({
-  modalTitleQuestion: { fontSize: 16, fontWeight: '800', color: '#0F2C40', marginBottom: 14 },
-  pillsContainer: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 14 },
-  pillButton: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, borderWidth: 1, borderColor: '#CBD5E1', backgroundColor: '#F8FAFC' },
-  pillButtonSelected: { borderColor: '#174A62', backgroundColor: '#D8ECF8' },
-  pillText: { fontSize: 12, color: '#486581', fontWeight: '600' },
-  pillTextSelected: { color: '#174A62', fontWeight: '800' },
-  subLabel: { fontSize: 10, fontWeight: '800', color: '#627D98', marginBottom: 6, letterSpacing: 0.8, marginTop: 10 },
-  textArea: { borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 12, padding: 12, height: 80, fontSize: 13, color: '#0F2C40', backgroundColor: '#F8FAFC', textAlignVertical: 'top', marginBottom: 12 },
-  primaryActionButton: { backgroundColor: '#174A62', borderRadius: 16, height: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: 10, shadowColor: '#174A62', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.2, elevation: 3 },
-  primaryActionText: { color: '#FFFFFF', fontSize: 15, fontWeight: '800' },
+  modalTitleQuestion: { fontSize: FontSizes.title, fontWeight: FontWeights.bold, color: Colors.light.text, marginBottom: Spacing.fourteen },
+  pillsContainer: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.oneAndHalf, marginBottom: Spacing.fourteen },
+  pillButton: { paddingHorizontal: Spacing.twelve, paddingVertical: Spacing.two, borderRadius: BorderRadius.medium, borderWidth: 1, borderColor: Colors.shared.borderSubtle, backgroundColor: Colors.shared.inputSurface },
+  pillButtonSelected: { borderColor: Colors.light.primary, backgroundColor: Colors.light.backgroundSelected },
+  pillText: { fontSize: FontSizes.body, color: Colors.shared.textSubtle, fontWeight: FontWeights.medium },
+  pillTextSelected: { color: Colors.light.primary, fontWeight: FontWeights.bold },
+  subLabel: { fontSize: FontSizes.caption, fontWeight: FontWeights.bold, color: Colors.light.textSecondary, marginBottom: Spacing.oneAndHalf, letterSpacing: 0.8, marginTop: Spacing.ten },
+  textArea: { borderWidth: 1, borderColor: Colors.shared.borderSubtle, borderRadius: BorderRadius.medium, padding: Spacing.twelve, height: 80, fontSize: FontSizes.bodyLarge, color: Colors.light.text, backgroundColor: Colors.shared.inputSurface, textAlignVertical: 'top', marginBottom: Spacing.twelve },
+  primaryActionButton: { backgroundColor: Colors.light.primary, borderRadius: BorderRadius.button, height: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: Spacing.ten, shadowColor: Colors.light.primary, shadowOffset: { width: 0, height: Spacing.one }, shadowOpacity: 0.2, elevation: 3 },
+  primaryActionText: { color: Colors.shared.textOnPrimary, fontSize: FontSizes.section, fontWeight: FontWeights.bold },
   buttonDisabled: { opacity: 0.5 },
 });

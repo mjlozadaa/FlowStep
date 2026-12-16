@@ -1,6 +1,12 @@
 import { Pressable, StyleSheet, Text } from 'react-native';
 
-import { Colors, Spacing } from '@/constants/theme';
+import {
+  BorderRadius,
+  Colors,
+  FontSizes,
+  FontWeights,
+  Spacing,
+} from '@/constants/theme';
 
 type ButtonProps = {
   title: string;
@@ -30,7 +36,7 @@ export function Button({
 const styles = StyleSheet.create({
   button: {
     minHeight: 52,
-    borderRadius: 16,
+    borderRadius: BorderRadius.button,
     backgroundColor: Colors.light.primary,
     justifyContent: 'center',
     alignItems: 'center',
@@ -46,8 +52,8 @@ const styles = StyleSheet.create({
   },
 
   text: {
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: '700',
+    color: Colors.shared.textOnPrimary,
+    fontSize: FontSizes.title,
+    fontWeight: FontWeights.semibold,
   },
 });
