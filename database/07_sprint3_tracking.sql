@@ -71,7 +71,8 @@ WHERE u.deleted_at IS NULL AND g.deleted_at IS NULL AND a.deleted_at IS NULL;
 CREATE OR REPLACE VIEW v_goal_pace AS
 WITH planned AS (
     SELECT goal_id, SUM(estimated_minutes) AS scheduled_minutes,
-           SUM(estimated_minutes) FILTER (WHERE scheduled_date <= CURRENT_DATE) AS due_minutes
+           -- Solo dias ya terminados: lo programado para hoy no cuenta como atraso hasta manana.
+           SUM(estimated_minutes) FILTER (WHERE scheduled_date < CURRENT_DATE) AS due_minutes
     FROM v_activity_current_schedule
     GROUP BY goal_id
 )
