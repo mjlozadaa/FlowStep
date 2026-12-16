@@ -87,7 +87,12 @@ export class GoalsService {
     totalCount: number,
   ): { scheduled_date: string; start_time?: string; end_time?: string }[] {
     const schedules: { scheduled_date: string; start_time?: string; end_time?: string }[] = [];
-    const cursor = new Date(startDate || new Date());
+    // Una fecha sin hora se lee como día local: new Date('2026-12-16') es medianoche
+    // UTC, que en Bolivia todavía es el 15 y haría empezar el plan un día antes.
+    const dateOnly = typeof startDate === 'string' ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(startDate) : null;
+    const cursor = dateOnly
+      ? new Date(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3]))
+      : new Date(startDate || new Date());
     cursor.setHours(0, 0, 0, 0);
 
     if (availabilities && availabilities.length > 0) {
@@ -886,7 +891,9 @@ export class GoalsService {
         if (reason) {
           await manager.query("SELECT set_config('flowstep.change_reason', $1, true)", [reason]);
         }
-        await manager.update(Goal, { goal_id: goalId }, { due_date: new Date(dueDate) });
+        // Se guarda la fecha tal como llega (YYYY-MM-DD). Pasarla por new Date() la
+        // interpreta en UTC y en Bolivia quedaría guardada un día antes.
+        await manager.update(Goal, { goal_id: goalId }, { due_date: dueDate.slice(0, 10) as unknown as Date });
       });
 
       return this.findOneByUser(userId, goalId);
