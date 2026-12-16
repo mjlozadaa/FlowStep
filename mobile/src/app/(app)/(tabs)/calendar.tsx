@@ -213,6 +213,8 @@ export default function CalendarScreen() {
     return filtered.map((act) => ({
       id: act.activity_id,
       goalId: act.goal_id,
+      stageId: act.stage_id,
+      stageTitle: act.stage_title,
       time: act.start_time ? String(act.start_time).slice(0, 5) : '18:00',
       title: act.title || (act as any).activity_title || 'Actividad programada',
       subtitle: `${act.goal_title || 'Objetivo'} · ${act.estimated_minutes || 30} min${
@@ -402,10 +404,21 @@ export default function CalendarScreen() {
                   style={styles.activityCard}
                   activeOpacity={0.85}
                   onPress={() =>
-                    router.push({
-                      pathname: '/goal-plan',
-                      params: { goalId: String(act.goalId) },
-                    })
+                    router.push(
+                      act.stageId
+                        ? ({
+                            pathname: '/stage-detail',
+                            params: {
+                              stageId: String(act.stageId),
+                              goalId: String(act.goalId),
+                              title: act.stageTitle ?? '',
+                            },
+                          } as any)
+                        : {
+                            pathname: '/goal-plan',
+                            params: { goalId: String(act.goalId) },
+                          },
+                    )
                   }
                 >
                   <View
