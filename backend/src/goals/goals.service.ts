@@ -26,6 +26,15 @@ import { SubmitEvaluationDto } from './dto/submit-evaluation.dto';
 import { CheckEvaluationAnswerDto } from './dto/check-evaluation-answer.dto';
 import { AddReinforcementDto } from './dto/add-reinforcement.dto';
 import { LearningStoreService, ReplanProposalPlan } from '../learning/learning-store.service';
+import {
+  computeRealTimeStats,
+  describeRealTime,
+  extensionDays,
+  scheduleByRemainingTime,
+  slotsNeeded,
+  weeklyMinutes,
+  type LoggedActivityRow,
+} from './real-time-replan';
 import { VideoService } from '../learning/video.service';
 import {
   RecommendationDiagnostic,
@@ -385,9 +394,10 @@ export class GoalsService {
       };
     }
 
-    const completedMinutes = Number(paceData.completed_estimated_minutes || 0);
+    // Incluye el tiempo real de las actividades abiertas. Sin la vista actualizada, solo lo completado.
+    const completedMinutes = Number(paceData.effective_completed_minutes ?? paceData.completed_estimated_minutes ?? 0);
     const expectedMinutes = Number(paceData.expected_completed_minutes || 0);
-    const currentProgress = Number(paceData.progress_percentage || 0);
+    const currentProgress = Number(paceData.effective_progress_percentage ?? paceData.progress_percentage ?? 0);
     const expectedProgress = Number(paceData.expected_progress_percentage || 0);
 
     const isDelayed = paceData.pace_status === 'behind';
@@ -422,9 +432,9 @@ export class GoalsService {
 
     return results.map((row: any) => {
       const isDelayed = row.pace_status === 'behind';
-      const completedMinutes = Number(row.completed_estimated_minutes || 0);
+      const completedMinutes = Number(row.effective_completed_minutes ?? row.completed_estimated_minutes ?? 0);
       const expectedMinutes = Number(row.expected_completed_minutes || 0);
-      const currentProgress = Number(row.progress_percentage || 0);
+      const currentProgress = Number(row.effective_progress_percentage ?? row.progress_percentage ?? 0);
       const expectedProgress = Number(row.expected_progress_percentage || 0);
 
       const delayMinutes = isDelayed ? Math.max(0, expectedMinutes - completedMinutes) : 0;
@@ -1131,6 +1141,8 @@ export class GoalsService {
   //   balanced -> reprograma las actividades pendientes en las proximas franjas de disponibilidad
   //   learning -> agrega dos actividades de refuerzo para manana
   //   time     -> extiende 14 dias la fecha limite (desde hoy si ya vencio)
+  // Si hay tiempo registrado en WORK_SESSION, balanced reserva franjas segun lo que
+  // falta de verdad y time calcula los dias con ese tiempo y la disponibilidad.
   // Las actividades completadas no se tocan: la base lo impide (HU-29).
   private async buildReplanPlans(userId: number, goal: Goal, template: ReplanAlternativesResponse) {
     const store = this.learningStore!;
@@ -1150,9 +1162,23 @@ export class GoalsService {
       .addOrderBy('activity.sort_order', 'ASC')
       .getMany();
     const availabilities = await this.availabilityService.findAllByUser(userId);
-    const slots = this.calculateSequentialDates(`${today}T00:00:00`, availabilities, pending.length);
+    const loggedRows: LoggedActivityRow[] = await this.goalsRepository.query(
+      `SELECT a.activity_id, a.status, a.estimated_minutes, SUM(w.minutes_spent)::integer AS minutes
+         FROM "WORK_SESSION" w
+         JOIN "ACTIVITY" a ON a.activity_id = w.activity_id AND a.deleted_at IS NULL
+         JOIN "STAGE" s ON s.stage_id = a.stage_id
+        WHERE s.goal_id = $1
+        GROUP BY a.activity_id, a.status, a.estimated_minutes`,
+      [goal.goal_id],
+    );
+    const realTime = computeRealTimeStats(loggedRows, pending);
+    const slots = this.calculateSequentialDates(
+      `${today}T00:00:00`,
+      availabilities,
+      realTime ? slotsNeeded(pending.length) : pending.length,
+    );
 
-    const balancedItems = pending.map((activity, i) => ({
+    const balancedItems = realTime ? scheduleByRemainingTime(pending, slots, realTime.remainingByActivity) : pending.map((activity, i) => ({
       action: 'reschedule' as const,
       activity_id: activity.activity_id,
       new_scheduled_date: slots[i]?.scheduled_date ?? addDays(today, i),
@@ -1177,7 +1203,14 @@ export class GoalsService {
       ? `${rawDue.getFullYear()}-${String(rawDue.getMonth() + 1).padStart(2, '0')}-${String(rawDue.getDate()).padStart(2, '0')}`
       : rawDue ? String(rawDue).slice(0, 10) : null;
     const baseDue = dueStr && dueStr > today ? dueStr : today;
-    const newDueDate = addDays(baseDue, 14);
+    const daysUntilDue = Math.round((Date.parse(baseDue) - Date.parse(today)) / 86_400_000);
+    // null: no hay con qué calcular el plazo; se proponen los 14 días fijos y no se presenta como cálculo.
+    const computedDays = realTime
+      ? extensionDays(realTime.remainingMinutes, weeklyMinutes(availabilities), daysUntilDue)
+      : null;
+    const extraDays = computedDays ?? 14;
+    const newDueDate = addDays(baseDue, extraDays);
+    const realTimeText = realTime ? describeRealTime(realTime) : null;
 
     const plans: ReplanProposalPlan[] = template.proposals.map((proposal) => {
       if (proposal.type === 'balanced') {
@@ -1186,6 +1219,14 @@ export class GoalsService {
           proposal: {
             ...proposal,
             rescheduled_count: moved,
+            ...(realTimeText && moved
+              ? {
+                  pills: [...proposal.pills, 'Según tu tiempo real'],
+                  explanation: availabilities.length
+                    ? `${realTimeText} Las nuevas fechas reservan ese tiempo en tus franjas libres.`
+                    : `${realTimeText} Como aún no configuraste tu disponibilidad, las nuevas fechas reservan una hora por día.`,
+                }
+              : {}),
             description: moved
               ? `Mueve ${moved} ${moved === 1 ? 'actividad' : 'actividades'} a tus próximas franjas libres y mantiene la fecha límite.`
               : 'No hay actividades pendientes por mover; se mantiene la fecha límite.',
@@ -1196,7 +1237,20 @@ export class GoalsService {
       if (proposal.type === 'learning') {
         return { proposal: { ...proposal, added_resources_count: learningItems.length }, items: learningItems };
       }
-      return { proposal, items: [], new_due_date: newDueDate };
+      return {
+        proposal: realTimeText && computedDays !== null
+          ? {
+              ...proposal,
+              description: `Extiende la fecha límite ${extraDays} días. Tus actividades no se modifican.`,
+              stats_summary: `Fecha límite + ${extraDays} días`,
+              pills: [`+ ${extraDays} días`, 'Según tu tiempo real'],
+              explanation: `${realTimeText} El nuevo plazo se calcula con ese tiempo y tu disponibilidad semanal.`,
+              extended_days: extraDays,
+            }
+          : proposal,
+        items: [],
+        new_due_date: newDueDate,
+      };
     });
 
     const [context] = await this.goalsRepository
@@ -1217,7 +1271,7 @@ export class GoalsService {
     return {
       userId,
       goalId: goal.goal_id,
-      whySuggested,
+      whySuggested: realTimeText ? `${whySuggested} ${realTimeText}` : whySuggested,
       metrics: {
         progress_percentage: template.current_progress_percentage,
         completed_count: template.completed_count,
@@ -1225,6 +1279,9 @@ export class GoalsService {
         pending_activities: pending.length,
         weekly_available_minutes: context ? Number(context.weekly_available_minutes) : null,
         capacity_status: context?.capacity_status ?? null,
+        ...(realTime
+          ? { time_factor: Number(realTime.factor.toFixed(2)), remaining_real_minutes: realTime.remainingMinutes }
+          : {}),
       },
       plans,
     };
