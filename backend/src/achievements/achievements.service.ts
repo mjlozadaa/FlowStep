@@ -142,7 +142,10 @@ export class AchievementsService {
            FROM "USER_ACHIEVEMENT" ua
            JOIN "ACHIEVEMENT" c ON c.code = ua.code
           WHERE ua.user_id = $1
-            AND ua.earned_on >= date_trunc('week', fn_streak_today()::timestamp)::date
+            AND (ua.earned_on >= date_trunc('week', fn_streak_today()::timestamp)::date
+                 -- "Semana completa" se gana al terminar la semana: se muestra en la siguiente.
+                 OR (ua.code = 'perfect_week'
+                     AND ua.period_start = date_trunc('week', fn_streak_today()::timestamp)::date - 7))
           ORDER BY c.sort_order, ua.user_achievement_id`,
         [userId],
       ),
@@ -211,6 +214,11 @@ export class AchievementsService {
            JOIN "GOAL" g ON g.goal_id = s.goal_id
           WHERE g.user_id = $1 AND h.new_status = 'completed'
             AND fn_streak_day(h.changed_at) = fn_streak_today()
+            -- volver a marcar algo que ya estaba hecho antes de hoy no activa la racha
+            AND (SELECT f.previous_status FROM "ACTIVITY_STATUS_HISTORY" f
+                  WHERE f.activity_id = h.activity_id
+                    AND fn_streak_day(f.changed_at) = fn_streak_today()
+                  ORDER BY f.changed_at, f.activity_status_history_id LIMIT 1) <> 'completed'
          UNION ALL
          SELECT w.activity_id, w.created_at
            FROM "WORK_SESSION" w
