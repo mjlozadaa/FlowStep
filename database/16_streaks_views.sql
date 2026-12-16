@@ -87,8 +87,9 @@ WHERE fn_streak_day(sc.created_at) <= sc.scheduled_date
         AND fn_streak_day(newer.created_at) <= sc.scheduled_date)
   AND (a.deleted_at IS NULL OR fn_streak_day(a.deleted_at) > sc.scheduled_date)
   AND (g.deleted_at IS NULL OR fn_streak_day(g.deleted_at) > sc.scheduled_date)
-  -- no estaba ya completada al empezar ese dia (aunque despues se desmarcara)
-  AND COALESCE(
+  -- no estaba ya completada al empezar ese dia (desmarcarla otro dia no lo cambia),
+  -- o se desmarco ese mismo dia y termino el dia sin completar
+  AND (COALESCE(
       (SELECT h.new_status FROM "ACTIVITY_STATUS_HISTORY" h
         WHERE h.activity_id = a.activity_id AND fn_streak_day(h.changed_at) < sc.scheduled_date
         ORDER BY h.changed_at DESC, h.activity_status_history_id DESC LIMIT 1),
@@ -98,6 +99,9 @@ WHERE fn_streak_day(sc.created_at) <= sc.scheduled_date
       CASE WHEN a.status = 'completed' AND a.completed_at::date < sc.scheduled_date
            THEN 'completed'::"ACTIVITY_status_enum" ELSE 'pending'::"ACTIVITY_status_enum" END
   ) <> 'completed'
+  OR (SELECT h.new_status FROM "ACTIVITY_STATUS_HISTORY" h
+        WHERE h.activity_id = a.activity_id AND fn_streak_day(h.changed_at) = sc.scheduled_date
+        ORDER BY h.changed_at DESC, h.activity_status_history_id DESC LIMIT 1) <> 'completed')
   -- el objetivo no estaba pausado ni archivado al terminar ese dia
   AND COALESCE(
       (SELECT gh.new_status FROM "GOAL_STATUS_HISTORY" gh
