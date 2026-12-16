@@ -1,5 +1,6 @@
 import { Feather } from '@expo/vector-icons';
 import { StyleSheet, Text, View } from 'react-native';
+import { BorderRadius, Colors, FontSizes, FontWeights, Spacing } from '@/constants/theme';
 
 interface GoalSuccessMascotCardProps {
   quote?: string;
@@ -25,16 +26,16 @@ const styles = StyleSheet.create({
   mascotCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#EBF5FB',
-    borderRadius: 18,
-    padding: 16,
-    gap: 12,
+    backgroundColor: Colors.shared.infoSurface,
+    borderRadius: BorderRadius.feature,
+    padding: Spacing.three,
+    gap: Spacing.twelve,
   },
   mascotAvatar: {
     width: 36,
     height: 36,
-    borderRadius: 18,
-    backgroundColor: '#D8ECF8',
+    borderRadius: BorderRadius.feature,
+    backgroundColor: Colors.light.backgroundSelected,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -42,14 +43,14 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   mascotTitle: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: '#174A62',
+    fontSize: FontSizes.body,
+    fontWeight: FontWeights.bold,
+    color: Colors.light.primary,
     marginBottom: 2,
   },
   mascotSubtitle: {
-    fontSize: 12,
-    color: '#475569',
+    fontSize: FontSizes.body,
+    color: Colors.shared.textSlate,
     fontStyle: 'italic',
     lineHeight: 17,
   },

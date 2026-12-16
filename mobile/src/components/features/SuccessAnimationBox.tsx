@@ -1,6 +1,7 @@
 import { Feather } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Animated, Easing, StyleSheet, View } from 'react-native';
+import { Colors } from '@/constants/theme';
 
 interface SuccessAnimationBoxProps {
   isError?: boolean;
@@ -77,22 +78,22 @@ const styles = StyleSheet.create({
     width: 72,
     height: 72,
     borderRadius: 36,
-    backgroundColor: '#38A169',
+    backgroundColor: Colors.shared.successStrong,
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: '#38A169',
+    shadowColor: Colors.shared.successStrong,
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.3,
     elevation: 6,
     borderWidth: 3,
-    borderColor: '#FFFFFF',
+    borderColor: Colors.shared.textOnPrimary,
   },
   loadingCircle: {
-    backgroundColor: '#174A62',
-    shadowColor: '#174A62',
+    backgroundColor: Colors.light.primary,
+    shadowColor: Colors.light.primary,
   },
   errorCircle: {
-    backgroundColor: '#C53030',
-    shadowColor: '#C53030',
+    backgroundColor: Colors.shared.errorStrong,
+    shadowColor: Colors.shared.errorStrong,
   },
 });
