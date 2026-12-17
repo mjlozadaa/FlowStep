@@ -1,7 +1,7 @@
 import { Feather } from '@expo/vector-icons';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { openBrowserAsync, WebBrowserPresentationStyle } from 'expo-web-browser';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -13,11 +13,14 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import type { ScrollViewInstance } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Screen } from '@/components/ui/Screen';
 import { BackButton } from '@/components/ui/BackButton';
 import { AchievementCelebration } from '@/components/features/achievements/AchievementCelebration';
 import { BrandHeader } from '@/components/ui/BrandHeader';
+import { Spacing } from '@/constants/theme';
 import { useAuth } from '@/contexts/auth-context';
 import {
   addReinforcementActivity,
@@ -32,6 +35,7 @@ import {
 } from '@/services/api/learning';
 
 export default function EvaluationScreen() {
+  const insets = useSafeAreaInsets();
   const { token } = useAuth();
   const params = useLocalSearchParams<{
     goalId?: string;
@@ -79,6 +83,7 @@ export default function EvaluationScreen() {
   const [evaluationResult, setEvaluationResult] = useState<QuizEvaluationResult | null>(null);
   const [addingReinforcement, setAddingReinforcement] = useState(false);
   const [reinforcementAdded, setReinforcementAdded] = useState(false);
+  const scrollViewRef = useRef<ScrollViewInstance | null>(null);
 
   const resourceTitle = params.resourceTitle || 'Guía conceptual';
   const resourceType = (params.resourceType || 'LECTURA').toUpperCase();
@@ -176,8 +181,17 @@ export default function EvaluationScreen() {
     ? ((currentIndex + 1) / questions.length) * 100
     : 0;
 
+  useEffect(() => {
+    if (!isAnswered || checkingAnswer) return;
+
+    const frame = requestAnimationFrame(() => {
+      scrollViewRef.current?.scrollToEnd({ animated: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [answerFeedback, checkingAnswer, currentQ?.id, isAnswered]);
+
   const handleSelectOption = async (key: string) => {
-    if (isAnswered || !currentQ) return;
+    if (isAnswered || checkingAnswer || !currentQ) return;
     const question = currentQ;
     setSelectedOption(key);
     setIsAnswered(true);
@@ -216,6 +230,8 @@ export default function EvaluationScreen() {
   };
 
   const handleNext = async () => {
+    if (checkingAnswer || submitting) return;
+
     if (currentIndex < questions.length - 1) {
       setCurrentIndex((prev) => prev + 1);
       setSelectedOption(null);
@@ -343,7 +359,16 @@ export default function EvaluationScreen() {
   return (
     <Screen style={styles.screen}>
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        ref={scrollViewRef}
+        contentContainerStyle={[
+          styles.scrollContent,
+          {
+            paddingBottom: Math.max(
+              insets.bottom + Spacing.four,
+              Spacing.five + Spacing.two,
+            ),
+          },
+        ]}
         showsVerticalScrollIndicator={false}
       >
         {/* Cabecera superior */}
@@ -749,6 +774,7 @@ export default function EvaluationScreen() {
                     ]}
                     activeOpacity={0.8}
                     onPress={() => handleSelectOption(opt.key)}
+                    disabled={isAnswered || checkingAnswer}
                   >
                     <View
                       style={[
@@ -840,28 +866,30 @@ export default function EvaluationScreen() {
               </>
             ) : null}
 
+            {submitting ? (
+              <View style={styles.submittingStatus}>
+                <ActivityIndicator size="small" color="#174A62" />
+                <Text style={styles.submittingStatusText}>
+                  Calculando tus resultados...
+                </Text>
+              </View>
+            ) : null}
+
             {/* Botón Siguiente pregunta */}
-            {isAnswered && (
+            {isAnswered && !checkingAnswer && !submitting && (
               <TouchableOpacity
                 style={styles.nextButton}
                 activeOpacity={0.85}
-                disabled={submitting}
                 onPress={handleNext}
               >
-                {submitting ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
-                ) : (
-                  <>
-                    <Text style={styles.nextButtonText}>
-                      {currentIndex < questions.length - 1
-                        ? 'Siguiente pregunta'
-                        : submitError
-                          ? 'Reintentar envío'
-                          : 'Ver resultados'}
-                    </Text>
-                    <Feather name="arrow-right" size={18} color="#FFFFFF" style={{ marginLeft: 8 }} />
-                  </>
-                )}
+                <Text style={styles.nextButtonText}>
+                  {currentIndex < questions.length - 1
+                    ? 'Siguiente pregunta'
+                    : submitError
+                      ? 'Reintentar envío'
+                      : 'Ver resultados'}
+                </Text>
+                <Feather name="arrow-right" size={18} color="#FFFFFF" style={{ marginLeft: 8 }} />
               </TouchableOpacity>
             )}
           </>
@@ -879,7 +907,7 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingTop: 16,
-    paddingBottom: 40,
+    paddingBottom: Spacing.five + Spacing.two,
     gap: 16,
   },
   topHeader: {
@@ -1059,6 +1087,18 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 15,
     fontWeight: '800',
+  },
+  submittingStatus: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.two,
+    paddingVertical: Spacing.three,
+  },
+  submittingStatusText: {
+    color: '#627D98',
+    fontSize: 14,
+    fontWeight: '600',
   },
   loadingContainer: {
     paddingVertical: 60,
