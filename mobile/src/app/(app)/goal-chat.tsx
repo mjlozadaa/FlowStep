@@ -1,8 +1,10 @@
 import { Feather } from '@expo/vector-icons';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import {
   ActivityIndicator,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -13,6 +15,7 @@ import {
   View,
 } from 'react-native';
 import type { ScrollViewInstance } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { FlowMascotAvatar } from '@/components/features/FlowMascotAvatar';
 import { BackButton } from '@/components/ui/BackButton';
@@ -71,7 +74,23 @@ function getErrorMessage(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback;
 }
 
+function renderFlowMessage(content: string): ReactNode[] {
+  return content.split(/(\*\*[^*]+\*\*)/g).map((part, index) => {
+    if (part.startsWith('**') && part.endsWith('**')) {
+      return (
+        <Text key={index} style={{ fontWeight: '700' }}>
+          {part.slice(2, -2)}
+        </Text>
+      );
+    }
+
+    const cleanPart = part.replace(/\*/g, '');
+    return cleanPart ? <Text key={index}>{cleanPart}</Text> : null;
+  });
+}
+
 export default function GoalChatScreen() {
+  const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ goalId?: string | string[] }>();
   const { token } = useAuth();
   const goalIdParam = Array.isArray(params.goalId)
@@ -94,11 +113,30 @@ export default function GoalChatScreen() {
   const [draft, setDraft] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
+  const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
   const messageListRef = useRef<ScrollViewInstance | null>(null);
   const activeSendRef = useRef<ReturnType<typeof createTimedRequest> | null>(
     null,
   );
   const activeLoadCleanupRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    const showEvent =
+      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent =
+      Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSubscription = Keyboard.addListener(showEvent, () =>
+      setIsKeyboardVisible(true),
+    );
+    const hideSubscription = Keyboard.addListener(hideEvent, () =>
+      setIsKeyboardVisible(false),
+    );
+
+    return () => {
+      showSubscription.remove();
+      hideSubscription.remove();
+    };
+  }, []);
 
   const loadConversation = useCallback(() => {
     activeLoadCleanupRef.current?.();
@@ -197,9 +235,23 @@ export default function GoalChatScreen() {
     }
 
     const request = createTimedRequest(SEND_TIMEOUT_MS);
+    const optimisticId = -Date.now();
+    const optimisticMessage: GoalChatMessage = {
+      id: optimisticId,
+      goal_id: goalId,
+      user_id: 0,
+      role: 'user',
+      content: message,
+      created_at: new Date().toISOString(),
+    };
     activeSendRef.current = request;
     setIsSending(true);
     setSendError(null);
+    setMessages((currentMessages) => [...currentMessages, optimisticMessage]);
+    setDraft('');
+    requestAnimationFrame(() => {
+      messageListRef.current?.scrollToEnd({ animated: true });
+    });
 
     try {
       const result = await sendGoalChatMessage(
@@ -209,13 +261,16 @@ export default function GoalChatScreen() {
         request.signal,
       );
       setMessages((currentMessages) => [
-        ...currentMessages,
+        ...currentMessages.filter((item) => item.id !== optimisticId),
         result.userMessage,
         result.assistantMessage,
       ]);
-      setDraft('');
     } catch (error) {
       if (activeSendRef.current === request) {
+        setMessages((currentMessages) =>
+          currentMessages.filter((item) => item.id !== optimisticId),
+        );
+        setDraft(message);
         setSendError(
           getErrorMessage(error, 'No se pudo enviar el mensaje. Inténtalo otra vez.'),
         );
@@ -239,15 +294,37 @@ export default function GoalChatScreen() {
   };
 
   const handleRetry = loadConversation;
-  const goalDescription = goal?.user_description?.trim();
+  const currentStage = goal?.stages?.find((stage) =>
+    stage.activities?.some(
+      (activity) =>
+        activity.status === 'pending' || activity.status === 'in_progress',
+    ),
+  );
+  const goalStatusLabel: Record<string, string> = {
+    active: 'Activa',
+    paused: 'En pausa',
+    completed: 'Completada',
+    archived: 'Archivada',
+  };
+  const goalContextDetail =
+    currentStage?.name ??
+    (goal?.status ? goalStatusLabel[goal.status] : undefined);
   const invalidGoalMessage =
     'No se pudo identificar la meta. Vuelve al plan y abre el chat desde allí.';
 
   return (
-    <Screen style={styles.screen} contentContainerStyle={styles.screenContent}>
+    <Screen
+      style={styles.screen}
+      contentContainerStyle={
+        Platform.OS === 'android' && isKeyboardVisible
+          ? styles.screenContentKeyboardVisible
+          : styles.screenContent
+      }
+    >
       <KeyboardAvoidingView
         style={styles.keyboardAvoidingView}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={0}
       >
         <View style={styles.container}>
           <View style={styles.header}>
@@ -269,12 +346,13 @@ export default function GoalChatScreen() {
               <Text style={styles.goalLabel}>SOBRE TU META</Text>
               <Text style={styles.goalTitle} numberOfLines={1}>
                 {goal?.title ?? 'Tu meta'}
+                {goalContextDetail ? (
+                  <Text style={styles.goalContextDetail}>
+                    {' · '}
+                    {goalContextDetail}
+                  </Text>
+                ) : null}
               </Text>
-              {goalDescription ? (
-                <Text style={styles.goalDescription} numberOfLines={2}>
-                  {goalDescription}
-                </Text>
-              ) : null}
             </View>
           </View>
 
@@ -352,11 +430,7 @@ export default function GoalChatScreen() {
                   >
                     {message.role === 'assistant' ? (
                       <View style={styles.flowMessageIcon}>
-                        <Feather
-                          name="message-circle"
-                          size={14}
-                          color={Colors.light.primary}
-                        />
+                        <FlowMascotAvatar size={32} />
                       </View>
                     ) : null}
                     <View
@@ -376,7 +450,9 @@ export default function GoalChatScreen() {
                           message.role === 'user' && styles.userMessageText,
                         ]}
                       >
-                        {message.content}
+                        {message.role === 'assistant'
+                          ? renderFlowMessage(message.content)
+                          : message.content}
                       </Text>
                     </View>
                   </View>
@@ -384,11 +460,7 @@ export default function GoalChatScreen() {
                 {isSending ? (
                   <View style={styles.messageRow}>
                     <View style={styles.flowMessageIcon}>
-                      <Feather
-                        name="message-circle"
-                        size={14}
-                        color={Colors.light.primary}
-                      />
+                      <FlowMascotAvatar size={32} />
                     </View>
                     <View style={[styles.messageBubble, styles.flowMessageBubble]}>
                       <Text style={styles.messageAuthor}>FLOW</Text>
@@ -410,9 +482,19 @@ export default function GoalChatScreen() {
 
           {sendError ? <Text style={styles.sendError}>{sendError}</Text> : null}
 
-          <View style={styles.composer}>
+          <View
+            style={[
+              styles.composer,
+              {
+                marginBottom:
+                  Platform.OS === 'android' && isKeyboardVisible
+                    ? 0
+                    : Math.max(insets.bottom, Spacing.twelve),
+              },
+            ]}
+          >
             <View style={styles.inputContainer}>
-                <TextInput
+              <TextInput
                 style={styles.input}
                 value={draft}
                 onChangeText={(value) => {
@@ -472,6 +554,9 @@ const styles = StyleSheet.create({
   screenContent: {
     paddingBottom: Spacing.two,
   },
+  screenContentKeyboardVisible: {
+    paddingBottom: 0,
+  },
   keyboardAvoidingView: {
     flex: 1,
   },
@@ -503,11 +588,10 @@ const styles = StyleSheet.create({
     fontWeight: FontWeights.bold,
   },
   avatar: {
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
-    overflow: 'hidden',
   },
   goalContextCard: {
     flexDirection: 'row',
@@ -542,11 +626,10 @@ const styles = StyleSheet.create({
     fontWeight: FontWeights.bold,
     marginTop: Spacing.half,
   },
-  goalDescription: {
+  goalContextDetail: {
     color: Colors.light.textSecondary,
-    fontSize: FontSizes.small,
-    lineHeight: 16,
-    marginTop: Spacing.half,
+    fontSize: FontSizes.body,
+    fontWeight: FontWeights.medium,
   },
   suggestionsLabel: {
     color: Colors.light.textSecondary,
@@ -631,12 +714,10 @@ const styles = StyleSheet.create({
     paddingRight: 0,
   },
   flowMessageIcon: {
-    width: 26,
-    height: 26,
+    width: 32,
+    height: 32,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: BorderRadius.small,
-    backgroundColor: Colors.light.backgroundSelected,
   },
   messageBubble: {
     maxWidth: '88%',
