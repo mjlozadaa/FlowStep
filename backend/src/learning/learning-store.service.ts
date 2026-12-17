@@ -12,7 +12,7 @@ import type {
 } from '../ai/ai.service';
 
 /**
- * Persistencia del Sprint 5 (database/12 a 15).
+ * Persistencia del Sprint 5 (database/12 a 14).
  *
  * Guarda en PostgreSQL lo que antes se generaba con IA en cada llamada:
  * conocimientos (HU-37), recursos (HU-05, HU-38), evaluaciones e intentos

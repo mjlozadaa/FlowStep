@@ -18,6 +18,7 @@ export default function AppLayout() {
       <Stack.Screen name="create-goal" />
       <Stack.Screen name="generating-plan" />
       <Stack.Screen name="goal-plan" />
+      <Stack.Screen name="goal-chat" />
       <Stack.Screen name="goal-success" />
       <Stack.Screen name="progress-analytics" />
       <Stack.Screen name="stage-detail" />

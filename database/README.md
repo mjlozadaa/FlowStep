@@ -163,6 +163,10 @@ database/
 ├── 12_learning_adaptation_schema.sql # Conocimientos, recursos, evaluación y recomendaciones IA
 ├── 13_learning_adaptation_views.sql  # Vistas de aprendizaje, debilidades y replanificación
 ├── 14_learning_adaptation_seeds.sql  # Demo de aprendizaje y adaptación
+├── 15_streaks_schema.sql # Tablas de logros y rachas
+├── 16_streaks_views.sql # Vistas y funciones de cálculo de rachas
+├── 17_streaks_seeds.sql # Datos de demostración de rachas
+├── 18_chat_schema.sql # Historial de chat por meta
 ├── cloud/
 │   ├── cloud_setup.sql # Zona horaria y permisos para la base en la nube (Supabase)
 ├── tests/
@@ -182,7 +186,7 @@ cd backend
 # Iniciar PostgreSQL (los scripts se ejecutan si el volumen es nuevo):
 docker compose up -d db
 ```
-El contenedor monta `../database` en `/docker-entrypoint-initdb.d:ro` y ejecuta todos los scripts raíz (`01` a `14`) en orden. PostgreSQL solo inicializa volúmenes vacíos; un volumen existente debe actualizarse con la migración descrita abajo. No hace falta eliminar el volumen ni sus datos. Las pruebas están en una subcarpeta y no se ejecutan durante la inicialización.
+El contenedor monta `../database` en `/docker-entrypoint-initdb.d:ro` y ejecuta todos los scripts raíz (`01` a `18`) en orden. PostgreSQL solo inicializa volúmenes vacíos; en una base existente ejecuta `npm run db:setup` desde `backend`, o aplica directamente `database/18_chat_schema.sql`. No hace falta eliminar el volumen ni sus datos. Las pruebas están en una subcarpeta y no se ejecutan durante la inicialización.
 
 ### Ejecución Manual con `psql`
 ```bash
@@ -193,6 +197,16 @@ psql -v ON_ERROR_STOP=1 -U postgres -d flowstep_db -f database/04_sprint2_schema
 psql -v ON_ERROR_STOP=1 -U postgres -d flowstep_db -f database/05_sprint2_views.sql
 psql -v ON_ERROR_STOP=1 -U postgres -d flowstep_db -f database/06_sprint2_seeds.sql
 ```
+
+Para actualizar una base existente con los scripts de rachas y chat, desde la raíz del repositorio:
+
+```bash
+psql -v ON_ERROR_STOP=1 -U postgres -d flowstep_db -f database/15_streaks_schema.sql
+psql -v ON_ERROR_STOP=1 -U postgres -d flowstep_db -f database/16_streaks_views.sql
+psql -v ON_ERROR_STOP=1 -U postgres -d flowstep_db -f database/18_chat_schema.sql
+```
+
+Para agregar también los datos de demostración de rachas, ejecuta `database/17_streaks_seeds.sql`. La migración de chat crea `CHAT_MESSAGE`, sus restricciones de rol/contenido y el índice `(goal_id, created_at)`; se puede volver a ejecutar.
 
 ### Consulta de Verificación
 ```sql
@@ -718,7 +732,7 @@ misma base en línea y ya no hace falta Docker para la base.
    # o: npm run db:setup     # solo esquema
    # y para validar: npm run db:setup -- --seeds --tests
    ```
-   El script aplica `01` a `14` en orden y luego `cloud/cloud_setup.sql`, que fija la zona horaria
+   El script aplica los SQL numerados en orden hasta `18` (omite archivos `*_seeds.sql` salvo que se use `--seeds`) y luego `cloud/cloud_setup.sql`, que fija la zona horaria
    `America/La_Paz` y retira el acceso público de la API REST de Supabase (roles `anon` y
    `authenticated`) activando RLS. El backend se conecta como `postgres`, así que no le afecta.
 5. **Para actualizar una base que ya existe** (por ejemplo, después de traer cambios de `database/`),

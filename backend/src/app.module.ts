@@ -10,6 +10,7 @@ import { AiModule } from './ai/ai.module';
 import { StagesModule } from './stages/stages.module';
 import { ActivitiesModule } from './activities/activities.module';
 import { AvailabilityModule } from './availability/availability.module';
+import { ChatModule } from './chat/chat.module';
 import { AchievementsModule } from './achievements/achievements.module';
 
 @Module({
@@ -52,6 +53,7 @@ import { AchievementsModule } from './achievements/achievements.module';
     StagesModule,
     ActivitiesModule,
     AvailabilityModule,
+    ChatModule,
     AchievementsModule,
   ],
   controllers: [AppController],

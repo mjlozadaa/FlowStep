@@ -445,6 +445,33 @@ export default function GoalPlanScreen() {
             isLoading={isGoalLoading}
           />
 
+          <TouchableOpacity
+            style={styles.scheduleAccessCard}
+            activeOpacity={0.85}
+            disabled={!goalId}
+            accessibilityRole="button"
+            accessibilityLabel={`Preguntar a Flow sobre ${goal?.title ?? 'tu meta'}`}
+            onPress={() =>
+              goalId &&
+              router.push({
+                pathname: '/goal-chat',
+                params: { goalId: String(goalId) },
+              } as any)
+            }
+          >
+            <View style={styles.scheduleCardLeft}>
+              <View style={styles.calendarIconBox}>
+                <Feather name="message-circle" size={18} color="#174A62" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.scheduleCardTag}>ACOMPAÑAMIENTO PERSONALIZADO</Text>
+                <Text style={styles.scheduleCardTitle}>Preguntar a Flow</Text>
+                <Text style={styles.scheduleCardSub}>Resuelve dudas sobre tu meta</Text>
+              </View>
+            </View>
+            <Feather name="arrow-right" size={18} color="#174A62" />
+          </TouchableOpacity>
+
           {progress?.goal_status === 'paused' ? (
             <View style={styles.pausedBanner}>
               <Feather name="pause-circle" size={18} color="#92400E" />

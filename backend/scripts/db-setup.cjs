@@ -3,7 +3,7 @@
  * Aplica los scripts de database/ en orden sobre la base configurada en .env.
  * Sirve para la base en la nube (Supabase) y tambien para una base local.
  *
- *   npm run db:setup            -> esquema y vistas (01, 02, 04, 05, 07, 09, 10, 12, 13)
+ *   npm run db:setup            -> esquema y vistas (incluye 18_chat_schema.sql)
  *   npm run db:setup:demo       -> lo anterior + datos de demostracion (*_seeds.sql)
  *   npm run db:setup -- --tests -> ademas ejecuta database/tests (revierten sus filas)
  *

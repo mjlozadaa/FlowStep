@@ -1,10 +1,14 @@
 import { StyleSheet, View } from 'react-native';
 
-export function FlowMascotAvatar() {
+type FlowMascotAvatarProps = {
+  size?: number;
+};
+
+export function FlowMascotAvatar({ size = 44 }: FlowMascotAvatarProps) {
   return (
-    <View style={styles.mascotWrapper}>
+    <View style={[styles.mascotWrapper, { width: size, height: size }]}>
       {/* La cabeza redonda (sin asa) */}
-      <View style={styles.head}>
+      <View style={[styles.head, { transform: [{ scale: size / 44 }] }]}>
         {/* Ojos */}
         <View style={styles.eyesRow}>
           <View style={styles.eye} />
