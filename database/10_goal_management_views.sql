@@ -205,7 +205,7 @@ WITH worst AS (
 )
 SELECT o.user_id, o.goal_id, o.title AS goal_title, o.priority, o.priority_rank,
        o.progress_percentage, o.expected_progress_percentage,
-       GREATEST(pc.expected_completed_minutes - pc.completed_estimated_minutes, 0)::integer AS delay_minutes,
+       GREATEST(pc.expected_completed_minutes - pc.effective_completed_minutes, 0)::integer AS delay_minutes,
        o.overdue_activities, o.deadline_passed, o.due_date,
        w.activity_id AS most_overdue_activity_id,
        w.activity_title AS most_overdue_activity_title,

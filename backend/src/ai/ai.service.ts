@@ -549,7 +549,9 @@ export class AiService {
       Actúa como un mentor educativo y pedagógico empático de la aplicación FlowStep.
       El usuario tiene el objetivo: "${goalTitle}"
       Progreso actual: ${progressPercentage}%, actividades completadas: ${completedActivities} de ${totalActivities}.
-      Horas disponibles estimadas esta semana: ${availableHours}h.
+      ${availableHours > 0
+        ? `Horas disponibles estimadas esta semana: ${availableHours}h.`
+        : 'El usuario todavía no configuró su disponibilidad horaria.'}
       ${maxDaysLate > 0
         ? `Actividad con retraso: "${overdueActivityTitle}" con ${maxDaysLate} días de atraso.`
         : delayMessage

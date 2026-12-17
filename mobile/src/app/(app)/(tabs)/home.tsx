@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 
 import { Screen } from '@/components/ui/Screen';
+import { StreakPill } from '@/components/features/achievements/StreakPill';
 import { BrandHeader } from '@/components/ui/BrandHeader';
 import { FlowMascotAvatar } from '@/components/features/FlowMascotAvatar';
 import { Colors } from '@/constants/theme';
@@ -102,7 +103,11 @@ export default function HomeScreen() {
   // Filtrar objetivos activos (excluir archivados y completados de la lista principal)
   const activeGoals = useMemo(() => {
     return goals.filter(
-      (g) => g.status !== 'archived' && g.status !== 'completed' && Number(g.progress_percentage || 0) < 100,
+      // Uno en pausa se muestra aunque esté al 100 %: no pasa a "Completados" hasta reanudarlo.
+      (g) =>
+        g.status !== 'archived' &&
+        g.status !== 'completed' &&
+        (g.status === 'paused' || Number(g.progress_percentage || 0) < 100),
     );
   }, [goals]);
 
@@ -152,6 +157,7 @@ export default function HomeScreen() {
         {/* Cabecera superior con navegación al Perfil/Preferencias */}
         <View style={styles.topHeader}>
           <BrandHeader showTagline={false} />
+          <StreakPill />
           <TouchableOpacity 
             style={styles.profileBadge}
             activeOpacity={0.8}

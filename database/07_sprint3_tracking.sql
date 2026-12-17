@@ -68,12 +68,30 @@ JOIN "APP_USER" u ON u.user_id = g.user_id
 WHERE u.deleted_at IS NULL AND g.deleted_at IS NULL AND a.deleted_at IS NULL;
 
 -- HU-22 y HU-24: conserva el progreso de HU-03 y agrega la referencia de agenda.
+-- El ritmo cuenta tambien el tiempo real (WORK_SESSION) de las actividades abiertas:
+-- cada una aporta sus minutos registrados, hasta el 90% de su estimacion (el resto
+-- se gana al completarla).
+-- Las columnas nuevas van al final: CREATE OR REPLACE VIEW no permite intercalarlas.
 CREATE OR REPLACE VIEW v_goal_pace AS
 WITH planned AS (
     SELECT goal_id, SUM(estimated_minutes) AS scheduled_minutes,
-           SUM(estimated_minutes) FILTER (WHERE scheduled_date <= CURRENT_DATE) AS due_minutes
+           -- Solo dias ya terminados: lo programado para hoy no cuenta como atraso hasta manana.
+           SUM(estimated_minutes) FILTER (WHERE scheduled_date < CURRENT_DATE) AS due_minutes
     FROM v_activity_current_schedule
     GROUP BY goal_id
+), logged AS (
+    SELECT activity_id, SUM(minutes_spent) AS minutes
+    FROM "WORK_SESSION"
+    GROUP BY activity_id
+), real_time AS (
+    SELECT s.goal_id,
+           SUM(l.minutes) AS minutes_spent,
+           SUM(LEAST(l.minutes, FLOOR(a.estimated_minutes * 0.9)))
+               FILTER (WHERE a.status IN ('pending', 'in_progress') AND a.estimated_minutes > 0) AS credit
+    FROM logged l
+    JOIN "ACTIVITY" a ON a.activity_id = l.activity_id AND a.deleted_at IS NULL
+    JOIN "STAGE" s ON s.stage_id = a.stage_id
+    GROUP BY s.goal_id
 )
 SELECT p.*, CURRENT_DATE AS as_of_date,
        COALESCE(pl.scheduled_minutes, 0) AS scheduled_estimated_minutes,
@@ -83,12 +101,20 @@ SELECT p.*, CURRENT_DATE AS as_of_date,
        END AS expected_progress_percentage,
        CASE
            WHEN COALESCE(pl.scheduled_minutes, 0) = 0 THEN 'no_schedule'
-           WHEN p.completed_estimated_minutes < COALESCE(pl.due_minutes, 0) THEN 'behind'
+           WHEN p.completed_estimated_minutes + COALESCE(rt.credit, 0) < COALESCE(pl.due_minutes, 0) THEN 'behind'
            ELSE 'on_track'
-       END AS pace_status
+       END AS pace_status,
+       COALESCE(rt.minutes_spent, 0)::integer AS real_minutes_spent,
+       COALESCE(rt.credit, 0)::integer AS in_progress_credit_minutes,
+       (p.completed_estimated_minutes + COALESCE(rt.credit, 0))::integer AS effective_completed_minutes,
+       CASE WHEN p.total_estimated_minutes > 0 THEN
+           ROUND(100 * (p.completed_estimated_minutes + COALESCE(rt.credit, 0))::numeric
+                 / p.total_estimated_minutes, 2)
+       ELSE 0.00 END AS effective_progress_percentage
 FROM v_goal_progress p
 JOIN "APP_USER" u ON u.user_id = p.user_id AND u.deleted_at IS NULL
-LEFT JOIN planned pl ON pl.goal_id = p.goal_id;
+LEFT JOIN planned pl ON pl.goal_id = p.goal_id
+LEFT JOIN real_time rt ON rt.goal_id = p.goal_id;
 
 -- HU-21: serie semanal con unidades separadas para esfuerzo real y avance.
 CREATE OR REPLACE VIEW v_goal_weekly_progress AS

@@ -37,7 +37,9 @@ BEGIN
     INSERT INTO "ACTIVITY_SCHEDULE" (activity_id, version_number, scheduled_date)
     VALUES (first_activity, 2, week_start_date), (second_activity, 1, week_start_date + 7);
 
-    IF (SELECT pace_status FROM v_goal_pace WHERE goal_id = test_goal) IS DISTINCT FROM 'behind' THEN
+    -- La primera actividad esta programada para el lunes: si hoy es lunes todavia no vence.
+    IF (SELECT pace_status FROM v_goal_pace WHERE goal_id = test_goal) IS DISTINCT FROM
+       (CASE WHEN week_start_date < CURRENT_DATE THEN 'behind' ELSE 'on_track' END) THEN
         RAISE EXCEPTION 'HU-24: falta completar los minutos planificados a la fecha';
     END IF;
 
@@ -81,7 +83,8 @@ BEGIN
     END IF;
 
     SELECT * INTO STRICT pace FROM v_goal_pace WHERE goal_id = test_goal;
-    IF pace.progress_percentage IS DISTINCT FROM 50.00 OR pace.expected_progress_percentage IS DISTINCT FROM 50.00
+    IF pace.progress_percentage IS DISTINCT FROM 50.00 OR pace.expected_progress_percentage IS DISTINCT FROM
+         (CASE WHEN week_start_date < CURRENT_DATE THEN 50.00 ELSE 0.00 END)
        OR pace.pace_status IS DISTINCT FROM 'on_track' THEN
         RAISE EXCEPTION 'HU-22/HU-24: se esperaba 50%% real y planificado';
     END IF;
@@ -91,6 +94,45 @@ BEGIN
     IF weekly.minutes_spent IS DISTINCT FROM 35 OR weekly.completed_estimated_minutes IS DISTINCT FROM 60
        OR weekly.planned_estimated_minutes IS DISTINCT FROM 60 THEN
         RAISE EXCEPTION 'HU-21: se mezclaron esfuerzo real, avance y versiones de agenda';
+    END IF;
+
+    -- Ritmo con tiempo real. La primera se completo con 35 min reales frente a 60 estimados.
+    IF pace.real_minutes_spent <> 35 OR pace.in_progress_credit_minutes <> 0
+       OR pace.effective_completed_minutes <> 60 THEN
+        RAISE EXCEPTION 'Ritmo real: una actividad completada cuenta por su estimacion';
+    END IF;
+
+    -- Con la segunda ya vencida y sin trabajar, la meta va atrasada.
+    INSERT INTO "ACTIVITY_SCHEDULE" (activity_id, version_number, scheduled_date)
+    VALUES (first_activity, 3, CURRENT_DATE - 1), (second_activity, 2, CURRENT_DATE - 1);
+    SELECT * INTO STRICT pace FROM v_goal_pace WHERE goal_id = test_goal;
+    IF pace.pace_status <> 'behind' OR pace.effective_completed_minutes <> 60 THEN
+        RAISE EXCEPTION 'Ritmo real: sin tiempo registrado debe seguir atrasada';
+    END IF;
+
+    -- El tiempo registrado en una actividad abierta reduce el retraso...
+    INSERT INTO "WORK_SESSION" (activity_id, minutes_spent) VALUES (second_activity, 40);
+    SELECT * INTO STRICT pace FROM v_goal_pace WHERE goal_id = test_goal;
+    IF pace.in_progress_credit_minutes <> 40 OR pace.effective_completed_minutes <> 100
+       OR pace.effective_progress_percentage <> 83.33 OR pace.progress_percentage <> 50.00
+       OR pace.pace_status <> 'behind' THEN
+        RAISE EXCEPTION 'Ritmo real: el tiempo de una actividad abierta debe sumar';
+    END IF;
+
+    -- ...pero nunca cuenta como terminada: el aporte se corta en el 90%% de la estimacion.
+    INSERT INTO "WORK_SESSION" (activity_id, minutes_spent) VALUES (second_activity, 500);
+    SELECT * INTO STRICT pace FROM v_goal_pace WHERE goal_id = test_goal;
+    IF pace.in_progress_credit_minutes <> 54 OR pace.effective_completed_minutes <> 114
+       OR pace.pace_status <> 'behind' THEN
+        RAISE EXCEPTION 'Ritmo real: el aporte de una actividad abierta debe tener tope';
+    END IF;
+
+    -- Con suficiente trabajo real, la meta vuelve a estar al dia sin completar nada mas.
+    INSERT INTO "ACTIVITY" (stage_id, title, type, estimated_minutes)
+    VALUES (test_stage, 'Adelantada', 'practice', 60) RETURNING activity_id INTO second_activity;
+    INSERT INTO "WORK_SESSION" (activity_id, minutes_spent) VALUES (second_activity, 10);
+    IF (SELECT pace_status FROM v_goal_pace WHERE goal_id = test_goal) <> 'on_track' THEN
+        RAISE EXCEPTION 'Ritmo real: el trabajo registrado debe poder poner la meta al dia';
     END IF;
 END $$;
 

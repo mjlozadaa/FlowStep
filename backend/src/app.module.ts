@@ -10,7 +10,11 @@ import { AiModule } from './ai/ai.module';
 import { StagesModule } from './stages/stages.module';
 import { ActivitiesModule } from './activities/activities.module';
 import { AvailabilityModule } from './availability/availability.module';
+<<<<<<< HEAD
 import { ChatModule } from './chat/chat.module';
+=======
+import { AchievementsModule } from './achievements/achievements.module';
+>>>>>>> 1bb4d1eec2e38b79202bc24f493747960ee79430
 
 @Module({
   imports: [
@@ -52,7 +56,11 @@ import { ChatModule } from './chat/chat.module';
     StagesModule,
     ActivitiesModule,
     AvailabilityModule,
+<<<<<<< HEAD
     ChatModule,
+=======
+    AchievementsModule,
+>>>>>>> 1bb4d1eec2e38b79202bc24f493747960ee79430
   ],
   controllers: [AppController],
   providers: [AppService],

@@ -12,7 +12,7 @@ import type {
 } from '../ai/ai.service';
 
 /**
- * Persistencia del Sprint 5 (database/12 a 15).
+ * Persistencia del Sprint 5 (database/12 a 14).
  *
  * Guarda en PostgreSQL lo que antes se generaba con IA en cada llamada:
  * conocimientos (HU-37), recursos (HU-05, HU-38), evaluaciones e intentos
@@ -734,13 +734,18 @@ export class LearningStoreService {
     };
   }
 
-  /** Propuestas pendientes creadas hoy para el objetivo (se regeneran cada dia). */
+  /** Propuestas pendientes creadas hoy para el objetivo. Se regeneran cada dia o al registrar tiempo nuevo. */
   async loadTodayReplan(userId: number, goalId: number, manager?: EntityManager): Promise<StoredReplan | null> {
     const [rec] = await this.run(
-      `SELECT recommendation_id FROM "AI_RECOMMENDATION"
-        WHERE user_id = $1 AND goal_id = $2 AND type = 'replan' AND status = 'pending'
-          AND created_at::date = CURRENT_DATE
-        ORDER BY created_at DESC LIMIT 1`,
+      `SELECT r.recommendation_id FROM "AI_RECOMMENDATION" r
+        WHERE r.user_id = $1 AND r.goal_id = $2 AND r.type = 'replan' AND r.status = 'pending'
+          AND r.created_at::date = CURRENT_DATE
+          AND NOT EXISTS (
+            SELECT 1 FROM "WORK_SESSION" w
+              JOIN "ACTIVITY" a ON a.activity_id = w.activity_id
+              JOIN "STAGE" s ON s.stage_id = a.stage_id
+             WHERE s.goal_id = r.goal_id AND w.created_at > r.created_at)
+        ORDER BY r.created_at DESC LIMIT 1`,
       [userId, goalId],
       manager,
     );
